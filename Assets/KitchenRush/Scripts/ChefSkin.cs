@@ -1,16 +1,12 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-// ==========================================================
-// ChefSkin: سكنات الطباخة (ألوان الملابس والقبعة والمريلة والشعر والفيونكة)
-// أول سكن هو سكن نينا، ويطلع اسمها فوق راسها
-// - السكن المختار ينحفظ ويرجع كل ما فتحتي اللعبة
-// - للتجربة: زر K يبدّل السكن وأنتي تلعبين (نشيله لما نسوي القائمة)
-// - القائمة الرئيسية تقدر تختار بـ ChefSkin.Selected = رقم
-// تقدرين تعدلين الألوان أو تضيفين سكنات من الـ Inspector
-// ==========================================================
+// الغرض من الملف: تُغيَّر ملابس الطبّاخة وتُضاف لها القبعة والمريلة.
+
+// الغرض: تُدار سكنات الطبّاخة.
 public class ChefSkin : MonoBehaviour
 {
+    // الغرض: تُحفَظ ألوان سكن واحد.
     [System.Serializable]
     public class Skin
     {
@@ -22,17 +18,21 @@ public class ChefSkin : MonoBehaviour
         public Color hair;
         public Color bow;
 
+        // الغرض: يُنشأ سكن فارغ.
         public Skin() { }
+
+        // الغرض: يُنشأ سكن بألوانه.
         public Skin(string n, Color c, Color a, Color p, Color h, Color hr, Color b) { name = n; coat = c; apron = a; pants = p; hat = h; hair = hr; bow = b; }
     }
 
     public Skin[] skins = DefaultSkins();
 
+    // الغرض: تُرجَع السكنات الجاهزة.
     public static Skin[] DefaultSkins()
     {
         return new Skin[]
         {
-        new Skin("Nina",     Hex("FFE3EC"), Hex("FF7AA8"), Hex("7A4B6B"), Hex("FFFFFF"), Hex("4A2C24"), Hex("FF4F8B")),
+        new Skin("Nina",     Hex("F4D6D8"), Hex("2F6FE0"), Hex("D6337F"), Hex("FFFFFF"), Hex("3FC2A0"), Hex("2F6FE0")),
         new Skin("Classic",  Hex("F7F7F2"), Hex("E4572E"), Hex("2B2E3A"), Hex("FFFFFF"), Hex("4A2C24"), Hex("E4572E")),
         new Skin("Mint",     Hex("DFF5EA"), Hex("2BB673"), Hex("1E3A34"), Hex("FFFFFF"), Hex("2E1E18"), Hex("2BB673")),
         new Skin("Ocean",    Hex("F2F6FF"), Hex("2F6FE0"), Hex("1B2A4A"), Hex("E3ECFF"), Hex("1E1A1A"), Hex("2F6FE0")),
@@ -48,19 +48,20 @@ public class ChefSkin : MonoBehaviour
     public bool showName = true;
 
     public int current;
-    public bool useSavedSkin = true;      // ياخذ السكن المحفوظ
-    public bool pressKToChange = true;    // للتجربة
-    public bool recolor = true;           // يطفي لو الشخصية من Mixamo
-    public bool accessories = true;       // قبعة طباخ ومريلة فوق الشخصية الحقيقية (لونها حسب السكن)
+    public bool useSavedSkin = true;
+    public bool pressKToChange = true;
+    public bool recolor = true;
+    public bool accessories = true;
 
     float showNameUntil;
 
     public static int Selected
     {
-        get { return PlayerPrefs.GetInt("ChefSkin_v2", 0); }
-        set { PlayerPrefs.SetInt("ChefSkin_v2", value); PlayerPrefs.Save(); }
+        get { return PlayerPrefs.GetInt("ChefSkin_v3", 0); }
+        set { PlayerPrefs.SetInt("ChefSkin_v3", value); PlayerPrefs.Save(); }
     }
 
+    // الغرض: تُضاف الإكسسوارات ويُلبَس السكن المحفوظ.
     void Start()
     {
         if (useSavedSkin) current = Selected;
@@ -68,6 +69,7 @@ public class ChefSkin : MonoBehaviour
         Apply(current);
     }
 
+    // الغرض: يُبدَّل السكن بزر K.
     void Update()
     {
         var k = Keyboard.current;
@@ -80,6 +82,7 @@ public class ChefSkin : MonoBehaviour
         }
     }
 
+    // الغرض: يُلبَس السكن المختار.
     public void Apply(int index)
     {
         if (skins == null || skins.Length == 0) return;
@@ -104,9 +107,9 @@ public class ChefSkin : MonoBehaviour
         }
     }
 
+    // الغرض: يُكتَب اسم الطبّاخة فوق رأسها.
     void OnGUI()
     {
-        // ما يطلع فوق كتاب الوصفات ولا شاشة النهاية
         if (KitchenHUD.BookOpen || KitchenHUD.CardOpen || KitchenHUD.Paused) return;
         if (OrderManager.Instance != null && OrderManager.Instance.ended) return;
         var cam = Camera.main;
@@ -130,9 +133,7 @@ public class ChefSkin : MonoBehaviour
         GUI.Label(new Rect(0, Screen.height * 0.85f, Screen.width, 50), "Skin: " + skins[current].name, st);
     }
 
-    // ---------- قبعة ومريلة للشخصية الحقيقية ----------
-    // المريلة مجسم مرن ملزوق على الجسم: تنقاس على شكل البطن والصدر،
-    // وتتحرك مع الحوض والرجلين وهي تمشي (مو لوح ثابت)
+    // الغرض: تُضاف قبعة الطبخ والمريلة والجيب.
     void AddAccessories()
     {
         var an = GetComponentInChildren<Animator>();
@@ -150,7 +151,6 @@ public class ChefSkin : MonoBehaviour
         Vector3 fwd = transform.forward, right = transform.right;
         Vector3 hp = hips.position;
 
-        // شكل الجسم الحين (نقاط الجسم في العالم)
         Vector3[] body = null;
         var smr = GetComponentInChildren<SkinnedMeshRenderer>();
         if (smr != null)
@@ -167,7 +167,6 @@ public class ChefSkin : MonoBehaviour
                 minY = Mathf.Min(minY, body[i].y); maxY = Mathf.Max(maxY, body[i].y);
             }
             Destroy(mesh);
-            // لو المقاس طلع غلط نصلحه على حجم الشخصية الحقيقي
             float want = smr.bounds.size.y, got = maxY - minY;
             if (got > 0.01f && want > 0.01f && Mathf.Abs(want / got - 1f) > 0.1f)
             {
@@ -176,7 +175,6 @@ public class ChefSkin : MonoBehaviour
             }
         }
 
-        // ===== القبعة =====
         float headTop = head.position.y + 0.2f;
         if (body != null)
         {
@@ -199,7 +197,6 @@ public class ChefSkin : MonoBehaviour
 
         if (body == null) return;
 
-        // ===== المريلة =====
         int n = body.Length;
         var lx = new float[n]; var fz = new float[n]; var vy = new float[n];
         for (int i = 0; i < n; i++)
@@ -207,7 +204,6 @@ public class ChefSkin : MonoBehaviour
             Vector3 d = body[i] - hp;
             lx[i] = Vector3.Dot(d, right); fz[i] = Vector3.Dot(d, fwd); vy[i] = body[i].y;
         }
-        // أبعد نقطة لقدام قريب من (عرض، ارتفاع)
         System.Func<float, float, float, float> front = (x, y, tol) =>
         {
             float best = float.MinValue;
@@ -226,7 +222,6 @@ public class ChefSkin : MonoBehaviour
         for (int r = 0; r < R; r++)
         {
             float y = Mathf.Lerp(topY, botY, r / (float)(R - 1));
-            // الصدر ضيق، وتحت الخصر أعرض
             float hw = Mathf.Lerp(0.095f, 0.165f, Mathf.InverseLerp(waistY + 0.04f, waistY - 0.06f, y));
             bool skirt = y < hp.y - 0.04f;
             float rowMax = float.MinValue;
@@ -236,7 +231,7 @@ public class ChefSkin : MonoBehaviour
                 float x = Mathf.Lerp(-hw, hw, c / (float)(C - 1));
                 float f = skirt ? rowMax : front(x, y, 0.035f);
                 if (f == float.MinValue) f = lastRow;
-                if (skirt) f -= Mathf.Pow(x / hw, 2f) * 0.025f;    // تلف شوي على الجوانب
+                if (skirt) f -= Mathf.Pow(x / hw, 2f) * 0.025f;
                 depth[r * C + c] = f;
                 pts[r * C + c] = new Vector3(x, y, 0f);
             }
@@ -244,7 +239,6 @@ public class ChefSkin : MonoBehaviour
             for (int c = 0; c < C; c++) sum += depth[r * C + c];
             lastRow = sum / C;
         }
-        // تنعيم عشان ما تطلع متعرجة
         for (int pass = 0; pass < 2; pass++)
         {
             var copy = (float[])depth.Clone();
@@ -268,7 +262,6 @@ public class ChefSkin : MonoBehaviour
         root.transform.localPosition = Vector3.zero;
         root.transform.localRotation = Quaternion.identity;
 
-        // العظام: الحوض، الظهر، الصدر، الرجلين
         var bones = new[] { hips, spine, chest, legL != null ? legL : hips, legR != null ? legR : hips };
         float sideL = legL != null ? Mathf.Sign(Vector3.Dot(legL.position - hp, right)) : -1f;
 
@@ -317,7 +310,6 @@ public class ChefSkin : MonoBehaviour
                 tris.Add(i0); tris.Add(i2); tris.Add(i1);
                 tris.Add(i1); tris.Add(i2); tris.Add(i3);
             }
-        // نخلي الوجه الأمامي يطالع لقدام
         Vector3 nrm = Vector3.Cross(verts[tris[1]] - verts[tris[0]], verts[tris[2]] - verts[tris[0]]);
         bool flip = Vector3.Dot(root.transform.TransformDirection(nrm), fwd) < 0f;
         int T = tris.Count;
@@ -327,7 +319,7 @@ public class ChefSkin : MonoBehaviour
             int a0 = tris[i], a1 = tris[i + 1], a2 = tris[i + 2];
             if (flip) { int tmp = a1; a1 = a2; a2 = tmp; }
             all[i] = a0; all[i + 1] = a1; all[i + 2] = a2;
-            all[T + i] = a0 + V; all[T + i + 1] = a2 + V; all[T + i + 2] = a1 + V;   // الوجه الخلفي
+            all[T + i] = a0 + V; all[T + i + 1] = a2 + V; all[T + i + 2] = a1 + V;
         }
 
         var am = new Mesh { name = "ApronMesh" };
@@ -347,10 +339,9 @@ public class ChefSkin : MonoBehaviour
         sr.bones = bones;
         sr.rootBone = hips;
         sr.updateWhenOffscreen = true;
-        Acc(null, PrimitiveType.Cube, Vector3.zero, Vector3.zero, null);   // يجهز المادة
+        Acc(null, PrimitiveType.Cube, Vector3.zero, Vector3.zero, null);
         if (accMat != null) sr.sharedMaterial = accMat;
 
-        // جيب صغير وحبل الرقبة
         Vector3 pocket = hp + fwd * (depth[(R - 4) * C + C / 2] + 0.02f) + Vector3.up * (Mathf.Lerp(topY, botY, (R - 4) / (float)(R - 1)) - hp.y);
         var pk = Acc(null, PrimitiveType.Cube, Vector3.zero, new Vector3(0.13f, 0.08f, 0.006f), "Bow_Pocket");
         pk.transform.position = pocket;
@@ -359,6 +350,8 @@ public class ChefSkin : MonoBehaviour
     }
 
     static Material accMat;
+
+    // الغرض: تُصنَع قطعة إكسسوار وتُثبَّت على عظمة.
     static GameObject Acc(Transform parent, PrimitiveType type, Vector3 localPos, Vector3 scale, string name)
     {
         if (accMat == null)
@@ -386,6 +379,7 @@ public class ChefSkin : MonoBehaviour
         return g;
     }
 
+    // الغرض: يُحوَّل اللون من نص إلى Color.
     static Color Hex(string h)
     {
         Color c;

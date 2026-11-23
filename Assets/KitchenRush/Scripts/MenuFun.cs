@@ -1,0 +1,469 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+// الغرض من الملف: القائمة الرئيسية تصير تفاعلية أكثر:
+// الأزرار تنفخ وتنط، الكاميرا تتحرك مع الماوس، نينا 3D واقفة جنب الطاولة تطالع الماوس وتنط لا ضغطتي عليها،
+// والأغراض اللي على الطاولة (الكوب والأقلام والزرع) تنط وتطلع صوت لما تضغطين عليها.
+
+// الغرض: يُضاف للقائمة الرئيسية لحاله.
+public class MenuFun : MonoBehaviour
+{
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    static void Hook()
+    {
+        SceneManager.sceneLoaded -= OnLoaded;
+        SceneManager.sceneLoaded += OnLoaded;
+        OnLoaded(SceneManager.GetActiveScene(), LoadSceneMode.Single);
+    }
+
+    static void OnLoaded(Scene s, LoadSceneMode m)
+    {
+        if (FindAnyObjectByType<MainMenu>() == null || FindAnyObjectByType<MenuFun>() != null) return;
+        new GameObject("MenuFun").AddComponent<MenuFun>();
+    }
+
+    Camera cam;
+    Quaternion camBase;
+    Vector2 look;
+    Transform nina;
+    Nina3D ninaAnim;
+    float hopT = -10f, spin;
+    Vector3 ninaBase;
+    readonly Dictionary<Transform, float> wobble = new Dictionary<Transform, float>();
+    readonly Dictionary<Transform, Vector3> baseScale = new Dictionary<Transform, Vector3>();
+    Text bubble;
+    float bubbleUntil;
+    float scanAt;
+    static readonly string[] Hellos = { "Hi!", "Let's cook!", "Yummy!", "Ready?", "Hehe~", "Matcha time!" };
+
+    IEnumerator Start()
+    {
+        cam = Camera.main;
+        if (cam != null) camBase = cam.transform.rotation;
+        yield return null;
+        BuildOrbit();
+        PlaceNina();
+        MakeBubble();
+    }
+
+
+    // ===== شكل القائمة الجديد: "بلو أوربت" = مدار بالفضاء =====
+    // كوكب صغير بالنص عليه نينا، وحوله كواكب أكل تدور (طماطم، دونات، توت...)، ونجوم تلمع
+    static readonly Color SpaceTop = new Color(0.12f, 0.12f, 0.3f);
+    Transform planet;
+    float planetR, viewH;
+    readonly List<Transform> orbiters = new List<Transform>();
+    readonly List<float> orbitSpeed = new List<float>();
+    readonly List<Transform> twinkles = new List<Transform>();
+
+    static Material Glow(Color c, float g)
+    {
+        var sh = Shader.Find("Universal Render Pipeline/Lit");
+        if (sh == null) sh = Shader.Find("Standard");
+        var m = new Material(sh);
+        if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
+        m.color = c;
+        if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.35f);
+        if (g > 0f && m.HasProperty("_EmissionColor")) { m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", c * g); }
+        return m;
+    }
+
+    static Transform Ball(Transform parent, Vector3 lp, Vector3 size, Material m, PrimitiveType type = PrimitiveType.Sphere)
+    {
+        var g = GameObject.CreatePrimitive(type);
+        Destroy(g.GetComponent<Collider>());
+        g.transform.SetParent(parent, false);
+        g.transform.localPosition = lp;
+        g.transform.localScale = size;
+        g.GetComponent<Renderer>().sharedMaterial = m;
+        return g.transform;
+    }
+
+    void BuildOrbit()
+    {
+        if (cam == null) return;
+        // نخفي الطاولة القديمة وكل أغراضها
+        foreach (var r in FindObjectsByType<Renderer>(FindObjectsInactive.Include))
+            if (r.GetComponentInParent<Canvas>() == null && r.GetComponentInParent<CharPreview>() == null) r.enabled = false;
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = SpaceTop;
+        RenderSettings.fog = false;
+
+        float D = 3.2f;
+        viewH = 2f * D * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
+        var root = new GameObject("Orbit").transform;
+        // الكوكب يمين الشاشة
+        root.position = cam.ViewportToWorldPoint(new Vector3(0.71f, 0.36f, D));
+        planetR = viewH * 0.13f;
+        planet = Ball(root, Vector3.zero, Vector3.one * planetR * 2f, Glow(new Color(0.98f, 0.9f, 0.78f), 0.12f));
+        planet.name = "HomePlanet";
+        // بقع ماتشا على الكوكب
+        var spot = Glow(new Color(0.62f, 0.8f, 0.45f), 0.1f);
+        for (int i = 0; i < 6; i++)
+        {
+            var dir = Random.onUnitSphere; if (dir.y > 0.6f) dir.y = -dir.y;
+            Ball(planet, dir * 0.47f, Vector3.one * Random.Range(0.18f, 0.3f), spot);
+        }
+        // حلقة الكوكب: كرات صغيرة لامعة بدائرة (ما تغطي الكوكب)
+        var ringRoot = new GameObject("Ring").transform;
+        ringRoot.SetParent(root, false);
+        ringRoot.localRotation = Quaternion.Euler(16f, 0f, -12f);
+        var ringM = Glow(new Color(1f, 0.62f, 0.78f), 0.6f);
+        var ringM2 = Glow(new Color(0.7f, 0.85f, 1f), 0.6f);
+        for (int i = 0; i < 48; i++)
+        {
+            float a = i * Mathf.PI * 2f / 48f;
+            float rr = planetR * (i % 2 == 0 ? 1.75f : 1.9f);
+            Ball(ringRoot, new Vector3(Mathf.Cos(a) * rr, 0f, Mathf.Sin(a) * rr), Vector3.one * planetR * 0.12f, i % 3 == 0 ? ringM2 : ringM);
+        }
+        orbiters.Add(ringRoot);
+        orbitSpeed.Add(10f);
+
+        // كواكب الأكل اللي تدور
+        Color[] foodCols = { new Color(0.95f, 0.3f, 0.28f), new Color(1f, 0.62f, 0.78f), new Color(0.38f, 0.45f, 0.9f), new Color(1f, 0.7f, 0.25f), new Color(0.55f, 0.82f, 0.45f) };
+        string[] names = { "Tomato", "Donut", "Blueberry", "Orange", "Matcha" };
+        for (int i = 0; i < foodCols.Length; i++)
+        {
+            var pivot = new GameObject("Orbit_" + names[i]).transform;
+            pivot.SetParent(root, false);
+            pivot.localRotation = Quaternion.Euler(Random.Range(-25f, 25f), i * 72f, Random.Range(-20f, 20f));
+            float rad = planetR * Random.Range(2.1f, 3.3f);
+            float sz = planetR * Random.Range(0.3f, 0.5f);
+            var m = Glow(foodCols[i], 0.25f);
+            var f = Ball(pivot, new Vector3(rad, 0f, 0f), Vector3.one * sz, m);
+            f.name = names[i];
+            if (names[i] == "Tomato") Ball(f, new Vector3(0f, 0.5f, 0f), new Vector3(0.45f, 0.12f, 0.45f), Glow(new Color(0.3f, 0.65f, 0.3f), 0.2f));
+            if (names[i] == "Donut") Ball(f, Vector3.zero, new Vector3(1.05f, 0.35f, 1.05f), Glow(new Color(0.85f, 0.6f, 0.35f), 0.1f), PrimitiveType.Cylinder);
+            if (names[i] == "Matcha") Ball(f, new Vector3(0f, 0.45f, 0f), new Vector3(0.9f, 0.08f, 0.9f), Glow(new Color(0.9f, 0.96f, 0.82f), 0.3f), PrimitiveType.Cylinder);
+            orbiters.Add(pivot);
+            orbitSpeed.Add(Random.Range(12f, 26f) * (i % 2 == 0 ? 1f : -1f));
+        }
+
+        // نجوم
+        var starM = Glow(new Color(1f, 0.95f, 0.8f), 2.5f);
+        var stars = new GameObject("Stars").transform;
+        for (int i = 0; i < 140; i++)
+        {
+            var vp = new Vector3(Random.value, Random.value, D + Random.Range(2f, 7f));
+            var st = Ball(stars, Vector3.zero, Vector3.one * viewH * Random.Range(0.004f, 0.012f), starM);
+            st.position = cam.ViewportToWorldPoint(vp);
+            if (i % 3 == 0) twinkles.Add(st);
+        }
+        // كواكب بعيدة ملونة
+        Color[] far = { new Color(0.55f, 0.45f, 0.95f), new Color(0.4f, 0.8f, 0.9f), new Color(1f, 0.75f, 0.55f) };
+        Vector3[] fpos = { new Vector3(0.08f, 0.15f, D + 5f), new Vector3(0.45f, 0.88f, D + 6f), new Vector3(0.96f, 0.85f, D + 4f) };
+        for (int i = 0; i < far.Length; i++)
+        {
+            var fp = Ball(stars, Vector3.zero, Vector3.one * viewH * Random.Range(0.06f, 0.1f), Glow(far[i], 0.35f));
+            fp.position = cam.ViewportToWorldPoint(fpos[i]);
+        }
+        // نور للمدار
+        var lg = new GameObject("OrbitLight").AddComponent<Light>();
+        lg.type = LightType.Directional;
+        lg.intensity = 1.1f;
+        lg.color = new Color(1f, 0.95f, 0.9f);
+        lg.transform.rotation = Quaternion.LookRotation(root.position - (cam.transform.position + cam.transform.right * 2f + Vector3.up * 2f));
+    }
+
+    void AnimateOrbit()
+    {
+        for (int i = 0; i < orbiters.Count; i++)
+            if (orbiters[i] != null) orbiters[i].Rotate(Vector3.up, orbitSpeed[i] * Time.unscaledDeltaTime, Space.Self);
+        if (planet != null) planet.Rotate(Vector3.up, 8f * Time.unscaledDeltaTime, Space.World);
+        float t = Time.unscaledTime;
+        for (int i = 0; i < twinkles.Count; i++)
+            if (twinkles[i] != null)
+            {
+                float k = 0.6f + 0.4f * Mathf.Sin(t * (2f + i % 5) + i);
+                twinkles[i].localScale = Vector3.one * viewH * 0.01f * k;
+            }
+        if (cam != null) cam.backgroundColor = SpaceTop;
+    }
+
+    // ===== الترتيب القديم مع إخفاء الظل اللي كان يطلع منه الخط =====
+    public const float ColumnRight = 850f;   // عرض عمود الأزرار القديم (من 110 لين 740) + الهامش
+
+    void Relayout()
+    {
+        foreach (var canvas in FindObjectsByType<Canvas>(FindObjectsInactive.Exclude))
+        {
+            if (canvas.name != "Menu UI") continue;
+            foreach (Transform c in canvas.transform)
+            {
+                var rt = c as RectTransform;
+                if (rt == null) continue;
+                // الظل اللي يسار (ومنه كان يطلع الخط) ما نحتاجه بالخلفية الجديدة
+                // (كل فريم، لأن شاشة البداية ترجّع تشغّل كل شي بعد ما تختفي)
+                if (rt.anchorMin.x == 0f && rt.anchorMax.x == 0f && rt.anchorMin.y == 0f && rt.anchorMax.y == 1f)
+                {
+                    if (c.gameObject.activeSelf) c.gameObject.SetActive(false);
+                    continue;
+                }
+            }
+        }
+    }
+
+    // ===== ألوان الواجهة الجديدة: زجاج كحلي شفاف وكتابة كريمية =====
+    void Restyle()
+    {
+        foreach (var canvas in FindObjectsByType<Canvas>(FindObjectsInactive.Exclude))
+        {
+            foreach (var t in canvas.GetComponentsInChildren<Text>(true))
+            {
+                if (t.GetComponent<Styled>() != null || (bubble != null && t == bubble)) continue;
+                t.gameObject.AddComponent<Styled>();
+                var c = t.color;
+                float lum = c.r * 0.3f + c.g * 0.59f + c.b * 0.11f;
+                if (lum < 0.45f && c.a > 0.4f) t.color = new Color(1f, 0.95f, 0.88f, c.a);
+            }
+            foreach (var im in canvas.GetComponentsInChildren<Image>(true))
+            {
+                if (im.GetComponent<Styled>() != null || (bubble != null && im.transform == bubble.transform.parent)) continue;
+                im.gameObject.AddComponent<Styled>();
+                var c = im.color;
+                float lum = c.r * 0.3f + c.g * 0.59f + c.b * 0.11f;
+                float sat = Mathf.Max(c.r, c.g, c.b) - Mathf.Min(c.r, c.g, c.b);
+                if (c.a > 0.8f && lum > 0.82f && sat < 0.15f) im.color = new Color(0.2f, 0.22f, 0.42f, 0.88f);        // كريمي -> زجاج كحلي
+                else if (c.a > 0.8f && lum < 0.2f) im.color = new Color(0.12f, 0.12f, 0.27f, 0.92f);               // غامق -> كحلي
+                else if (c.a < 0.35f && lum > 0.85f) im.color = new Color(0.55f, 0.6f, 1f, Mathf.Max(0.18f, c.a)); // شفاف -> لمعة زرقا
+            }
+        }
+    }
+
+    // الغرض: نينا 3D تنحط واقفة على الطاولة يمين الشاشة.
+    void PlaceNina()
+    {
+        if (cam == null) return;
+        var prefab = Resources.Load<GameObject>("Nina3D");
+        if (prefab == null) return;
+        if (planet != null)
+        {
+            // نينا واقفة فوق الكوكب
+            float hp = viewH * 0.27f;
+            var hold = new GameObject("MenuNina").transform;
+            hold.position = planet.position + Vector3.up * planetR * 0.97f;
+            var tc = cam.transform.position - hold.position; tc.y = 0f;
+            hold.rotation = Quaternion.LookRotation(tc.normalized);
+            ninaAnim = Nina3D.Attach(hold, null, hp);
+            if (ninaAnim == null) { Destroy(hold.gameObject); return; }
+            var cp = hold.gameObject.AddComponent<CapsuleCollider>();
+            cp.height = hp; cp.radius = hp * 0.22f; cp.center = new Vector3(0f, hp * 0.5f, 0f);
+            nina = hold;
+            ninaBase = hold.position;
+            return;
+        }
+        var ray = cam.ViewportPointToRay(new Vector3(0.79f, 0.2f, 0f));
+        // سطح الطاولة (لو ما لقيناها نستخدم الأرض)
+        float top = 0f;
+        var tableGo = GameObject.Find("Table");
+        if (tableGo != null && tableGo.GetComponent<Renderer>() != null) top = tableGo.GetComponent<Renderer>().bounds.max.y;
+        var plane = new Plane(Vector3.up, new Vector3(0f, top, 0f));
+        float d;
+        Vector3 spot = plane.Raycast(ray, out d) ? ray.GetPoint(d) : cam.transform.position + cam.transform.forward * 3f;
+        float dist = Vector3.Distance(cam.transform.position, spot);
+        // طولها تقريباً ثلث الشاشة
+        float h = 2f * dist * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * 0.32f;
+        var holder = new GameObject("MenuNina").transform;
+        holder.position = spot;
+        var to = cam.transform.position - spot; to.y = 0f;
+        holder.rotation = Quaternion.LookRotation(to.sqrMagnitude > 0.001f ? to.normalized : Vector3.back);
+        ninaAnim = Nina3D.Attach(holder, null, h);
+        if (ninaAnim == null) { Destroy(holder.gameObject); return; }
+        // شي تضغطين عليه
+        var cap = holder.gameObject.AddComponent<CapsuleCollider>();
+        cap.height = h; cap.radius = h * 0.22f; cap.center = new Vector3(0f, h * 0.5f, 0f);
+        nina = holder;
+        ninaBase = holder.position;
+    }
+
+    // الغرض: فقاعة كلام فوق نينا.
+    void MakeBubble()
+    {
+        var canvas = FindAnyObjectByType<Canvas>();
+        if (canvas == null) return;
+        var g = new GameObject("NinaBubble", typeof(RectTransform), typeof(Image));
+        g.transform.SetParent(canvas.transform, false);
+        var img = g.GetComponent<Image>();
+        img.color = new Color(1f, 0.98f, 0.94f, 0.95f);
+        img.raycastTarget = false;
+        var rt = (RectTransform)g.transform;
+        rt.sizeDelta = new Vector2(190, 56);
+        var tg = new GameObject("Text", typeof(RectTransform), typeof(Text));
+        tg.transform.SetParent(g.transform, false);
+        bubble = tg.GetComponent<Text>();
+        bubble.font = Font.CreateDynamicFontFromOSFont("Arial", 24);
+        var f = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        if (f != null) bubble.font = f;
+        bubble.fontSize = 24;
+        bubble.alignment = TextAnchor.MiddleCenter;
+        bubble.color = new Color(0.2f, 0.18f, 0.3f);
+        bubble.raycastTarget = false;
+        var tr = (RectTransform)tg.transform;
+        tr.anchorMin = Vector2.zero; tr.anchorMax = Vector2.one; tr.offsetMin = tr.offsetMax = Vector2.zero;
+        g.SetActive(false);
+    }
+
+    void Say(string s)
+    {
+        if (bubble == null) return;
+        bubble.text = s;
+        bubble.transform.parent.gameObject.SetActive(true);
+        bubbleUntil = Time.unscaledTime + 1.8f;
+    }
+
+    void Update()
+    {
+        var mouse = Mouse.current;
+        Vector2 mp = mouse != null ? mouse.position.ReadValue() : new Vector2(Screen.width / 2f, Screen.height / 2f);
+        Vector2 n = new Vector2(mp.x / Mathf.Max(1, Screen.width) - 0.5f, mp.y / Mathf.Max(1, Screen.height) - 0.5f);
+        look = Vector2.Lerp(look, n, 1f - Mathf.Exp(-4f * Time.unscaledDeltaTime));
+
+        // الكاميرا تميل شوي مع الماوس
+        if (cam != null) cam.transform.rotation = camBase * Quaternion.Euler(-look.y * 3f, look.x * 4f, 0f);
+
+        AddBounceToButtons();
+        Relayout();
+        Restyle();
+        AnimateOrbit();
+        Clicks(mouse);
+        AnimateNina();
+        AnimateProps();
+
+        if (bubble != null && nina != null && cam != null)
+        {
+            var go = bubble.transform.parent.gameObject;
+            if (go.activeSelf)
+            {
+                if (Time.unscaledTime > bubbleUntil) go.SetActive(false);
+                var sp = cam.WorldToScreenPoint(nina.position + Vector3.up * (ninaAnim != null ? Nina3D.LastHeight * 1.05f : 1f));
+                var canvas = go.GetComponentInParent<Canvas>();
+                RectTransformUtility.ScreenPointToLocalPointInRectangle((RectTransform)canvas.transform, sp, canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera, out var lp);
+                ((RectTransform)go.transform).anchoredPosition = lp;
+                ((RectTransform)go.transform).anchorMin = ((RectTransform)go.transform).anchorMax = new Vector2(0.5f, 0.5f);
+            }
+        }
+    }
+
+    // الغرض: نينا تطالع الماوس، وتنط وتلف لا ضغطتي عليها.
+    void AnimateNina()
+    {
+        if (nina == null || cam == null) return;
+        var to = cam.transform.position - ninaBase; to.y = 0f;
+        float yaw = Quaternion.LookRotation(to.normalized).eulerAngles.y + look.x * 50f;
+        float t = Time.unscaledTime - hopT;
+        float hop = t < 0.6f ? Mathf.Sin(t / 0.6f * Mathf.PI) * Nina3D.LastHeight * 0.25f : 0f;
+        if (t < 0.6f) spin = Mathf.Lerp(0f, 360f, t / 0.6f); else spin = 0f;
+        nina.position = ninaBase + Vector3.up * hop;
+        nina.rotation = Quaternion.Slerp(nina.rotation, Quaternion.Euler(0f, yaw + spin, 0f), t < 0.6f ? 1f : 1f - Mathf.Exp(-6f * Time.unscaledDeltaTime));
+    }
+
+    // الغرض: الضغط على نينا أو على أغراض الطاولة.
+    void Clicks(Mouse mouse)
+    {
+        if (mouse == null || !mouse.leftButton.wasPressedThisFrame || cam == null) return;
+        if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return;
+        var ray = cam.ScreenPointToRay(mouse.position.ReadValue());
+        // نينا أول
+        if (nina != null)
+        {
+            var cap = nina.GetComponent<CapsuleCollider>();
+            RaycastHit nh;
+            if (cap != null && cap.Raycast(ray, out nh, 300f))
+            {
+                hopT = Time.unscaledTime;
+                KitchenAudio.Play("pickup", 0.8f);
+                Say(Hellos[Random.Range(0, Hellos.Length)]);
+                return;
+            }
+        }
+        // أقرب غرض صغير على الطاولة تحت الماوس
+        Renderer best = null; float bestD = float.MaxValue;
+        foreach (var r in FindObjectsByType<Renderer>(FindObjectsInactive.Exclude))
+        {
+            if (!r.enabled || r is ParticleSystemRenderer) continue;
+            if (nina != null && r.transform.IsChildOf(nina)) continue;
+            var b = r.bounds;
+            if (b.size.magnitude > 1.2f) continue; // الطاولة والأرض والجدران كبيرة
+            float dd;
+            if (b.IntersectRay(ray, out dd) && dd < bestD) { bestD = dd; best = r; }
+        }
+        if (best == null) return;
+        // ننط المجموعة كلها (مثل الكوب مع صحنه)، مو قطعة وحدة
+        var t = best.transform;
+        while (t.parent != null && t.parent.parent != null && t.parent.GetComponentsInChildren<Renderer>().Length <= 12) t = t.parent;
+        if (!baseScale.ContainsKey(t)) baseScale[t] = t.localScale;
+        wobble[t] = Time.unscaledTime;
+        KitchenAudio.Play(Random.value < 0.5f ? "drop" : "ding", 0.6f);
+    }
+
+    // الغرض: الأغراض اللي انضغطت تنعصر وترجع (مثل الجيلي).
+    void AnimateProps()
+    {
+        var done = new List<Transform>();
+        foreach (var kv in wobble)
+        {
+            var t = kv.Key;
+            if (t == null) { done.Add(t); continue; }
+            float a = Time.unscaledTime - kv.Value;
+            var b = baseScale[t];
+            if (a > 0.7f) { t.localScale = b; done.Add(t); continue; }
+            float k = Mathf.Sin(a * 22f) * Mathf.Exp(-a * 5f) * 0.18f;
+            t.localScale = new Vector3(b.x * (1f + k), b.y * (1f - k), b.z * (1f + k));
+        }
+        foreach (var t in done) wobble.Remove(t);
+    }
+
+    // الغرض: كل زر بالقائمة ينفخ لا مر عليه الماوس وينعصر لا انضغط.
+    void AddBounceToButtons()
+    {
+        if (Time.unscaledTime < scanAt) return;
+        scanAt = Time.unscaledTime + 0.4f;
+        foreach (var b in FindObjectsByType<Button>(FindObjectsInactive.Exclude))
+            if (b.GetComponent<UIBounce>() == null) b.gameObject.AddComponent<UIBounce>();
+    }
+}
+
+// الغرض: حركة الزر (ينفخ، ينط، يطلع صوت خفيف) بدون ما يأثر على شغله.
+public class UIBounce : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerDownHandler, IPointerUpHandler
+{
+    float target = 1f, cur = 1f, vel;
+    Vector3 baseScale;
+    bool init;
+
+    void OnEnable()
+    {
+        if (!init) { baseScale = transform.localScale; init = true; }
+    }
+
+    public void OnPointerEnter(PointerEventData e) { target = 1.07f; KitchenAudio.Play("click", 0.25f); }
+    public void OnPointerExit(PointerEventData e) { target = 1f; }
+    public void OnPointerDown(PointerEventData e) { target = 0.92f; }
+    public void OnPointerUp(PointerEventData e) { target = 1.07f; vel += 3f; }
+
+    void Update()
+    {
+        // نابض صغير عشان الحركة تطلع مطاطية
+        float dt = Time.unscaledDeltaTime;
+        vel += (target - cur) * 180f * dt;
+        vel *= Mathf.Exp(-14f * dt);
+        cur += vel * dt;
+        transform.localScale = baseScale * cur;
+    }
+
+    void OnDisable()
+    {
+        if (init) transform.localScale = baseScale;
+        cur = target = 1f; vel = 0f;
+    }
+}
+
+// الغرض: علامة إن العنصر تلوّن بالستايل الجديد (عشان ما نلونه مرتين).
+public class Styled : MonoBehaviour { }
+
+// الغرض: علامة إن العنصر انتقل للترتيب الجديد.
+public class Moved : MonoBehaviour { }

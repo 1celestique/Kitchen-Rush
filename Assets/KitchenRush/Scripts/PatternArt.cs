@@ -1,23 +1,22 @@
 using UnityEngine;
 
-// ==========================================================
-// PatternArt: خلفية زرقاء فيها توليب وأكل (برقر، طماطم، جبن، كب كيك)
-// مرسومة بالكود وتتكرر بدون خطوط، تستخدمها القصة والقائمة
-// ==========================================================
+// الغرض من الملف: تُرسَم نقشة التوليب والأكل بالكود لاستخدامها في الواجهة.
+
+// الغرض: تُدار النقشة.
 public static class PatternArt
 {
     static Texture2D cache;
-    public static float Strength = 0.38f;   // كم تبان الرسومات (0 = خلفية سادة، 1 = واضحة)
+    public static float Strength = 0.38f;
     const int N = 512;
     static Color[] px;
 
+    // الغرض: تُرجَع النقشة وتُرسَم أول مرة.
     public static Texture2D Get()
     {
         if (cache != null) return cache;
         px = new Color[N * N];
         var bg = new Color(0.6f, 0.73f, 0.9f);
         var bg2 = new Color(0.62f, 0.75f, 0.91f);
-        // خلفية بخطوط مايلة خفيفة
         for (int y = 0; y < N; y++)
             for (int x = 0; x < N; x++)
                 px[y * N + x] = ((x + y) / 22) % 2 == 0 ? bg : bg2;
@@ -43,13 +42,11 @@ public static class PatternArt
                     }
                 }
             }
-        // نقاط صغيرة بين الرسومات
         for (int i = 0; i < 30; i++)
         {
             float x = (float)rnd.NextDouble() * N, y = (float)rnd.NextDouble() * N;
             Ellipse(x, y, 2.5f, 2.5f, new Color(1f, 1f, 1f, 0.5f));
         }
-        // نخليها هادية: الرسومات باهتة وقريبة من لون الخلفية
         for (int y = 0; y < N; y++)
             for (int x = 0; x < N; x++)
             {
@@ -67,37 +64,39 @@ public static class PatternArt
         return cache;
     }
 
-    // ---------- الرسومات (pass 0 = حدود بيضا، pass 1 = الألوان) ----------
     static readonly Color Edge = new Color(1f, 1f, 1f, 0.95f);
 
+    // الغرض: تُرسَم توليبة.
     static void Tulip(float x, float y, int pass, Color petal)
     {
         float o = pass == 0 ? 4f : 0f;
         Color green = pass == 0 ? Edge : new Color(0.35f, 0.7f, 0.4f);
-        Rect(x - 3 - o, y - 42 - o, 6 + o * 2, 44 + o * 2, green);                 // الساق
-        Ellipse(x - 12, y - 26, 10 + o, 5 + o, green);                               // ورقة
+        Rect(x - 3 - o, y - 42 - o, 6 + o * 2, 44 + o * 2, green);
+        Ellipse(x - 12, y - 26, 10 + o, 5 + o, green);
         Ellipse(x + 12, y - 32, 10 + o, 5 + o, green);
         Color p = pass == 0 ? Edge : petal;
-        Ellipse(x, y + 8, 17 + o, 16 + o, p);                                        // الوردة
+        Ellipse(x, y + 8, 17 + o, 16 + o, p);
         Ellipse(x - 11, y + 20, 7 + o, 11 + o, p);
         Ellipse(x + 11, y + 20, 7 + o, 11 + o, p);
         Ellipse(x, y + 22, 7 + o, 12 + o, p);
-        if (pass == 1) Ellipse(x - 5, y + 10, 4, 6, new Color(1f, 1f, 1f, 0.35f));  // لمعة
+        if (pass == 1) Ellipse(x - 5, y + 10, 4, 6, new Color(1f, 1f, 1f, 0.35f));
     }
 
+    // الغرض: يُرسَم برقر.
     static void Burger(float x, float y, int pass)
     {
         float o = pass == 0 ? 4f : 0f;
         Color E = Edge;
-        Ellipse(x, y + 14, 30 + o, 15 + o, pass == 0 ? E : new Color(0.95f, 0.65f, 0.3f));   // الخبزة فوق
-        Rect(x - 30 - o, y - 1 - o, 60 + o * 2, 8 + o * 2, pass == 0 ? E : new Color(0.45f, 0.8f, 0.35f)); // خس
-        Rect(x - 28 - o, y - 6 - o, 56 + o * 2, 6 + o, pass == 0 ? E : new Color(1f, 0.85f, 0.25f));     // جبن
-        Rect(x - 28 - o, y - 16 - o, 56 + o * 2, 11 + o, pass == 0 ? E : new Color(0.5f, 0.28f, 0.2f));  // لحم
-        Rect(x - 28 - o, y - 28 - o, 56 + o * 2, 12 + o * 2, pass == 0 ? E : new Color(0.95f, 0.65f, 0.3f)); // الخبزة تحت
+        Ellipse(x, y + 14, 30 + o, 15 + o, pass == 0 ? E : new Color(0.95f, 0.65f, 0.3f));
+        Rect(x - 30 - o, y - 1 - o, 60 + o * 2, 8 + o * 2, pass == 0 ? E : new Color(0.45f, 0.8f, 0.35f));
+        Rect(x - 28 - o, y - 6 - o, 56 + o * 2, 6 + o, pass == 0 ? E : new Color(1f, 0.85f, 0.25f));
+        Rect(x - 28 - o, y - 16 - o, 56 + o * 2, 11 + o, pass == 0 ? E : new Color(0.5f, 0.28f, 0.2f));
+        Rect(x - 28 - o, y - 28 - o, 56 + o * 2, 12 + o * 2, pass == 0 ? E : new Color(0.95f, 0.65f, 0.3f));
         if (pass == 1)
-            for (int i = 0; i < 5; i++) Ellipse(x - 16 + i * 8, y + 20 + (i % 2) * 4, 1.6f, 2.4f, new Color(1f, 0.95f, 0.8f)); // سمسم
+            for (int i = 0; i < 5; i++) Ellipse(x - 16 + i * 8, y + 20 + (i % 2) * 4, 1.6f, 2.4f, new Color(1f, 0.95f, 0.8f));
     }
 
+    // الغرض: تُرسَم طماطم.
     static void Tomato(float x, float y, int pass)
     {
         float o = pass == 0 ? 4f : 0f;
@@ -111,6 +110,7 @@ public static class PatternArt
         if (pass == 1) Ellipse(x - 9, y + 6, 5, 7, new Color(1f, 1f, 1f, 0.35f));
     }
 
+    // الغرض: يُرسَم جبن.
     static void Cheese(float x, float y, int pass)
     {
         float o = pass == 0 ? 4f : 0f;
@@ -124,6 +124,7 @@ public static class PatternArt
         }
     }
 
+    // الغرض: يُرسَم كب كيك.
     static void Cupcake(float x, float y, int pass)
     {
         float o = pass == 0 ? 4f : 0f;
@@ -136,7 +137,7 @@ public static class PatternArt
         else Ellipse(x, y + 31, 5 + o, 5 + o, Edge);
     }
 
-    // ---------- أدوات رسم (تلف على الأطراف عشان تتكرر بدون خط) ----------
+    // الغرض: يُلوَّن بكسل.
     static void Put(int x, int y, Color c, float cover)
     {
         x = ((x % N) + N) % N; y = ((y % N) + N) % N;
@@ -145,6 +146,7 @@ public static class PatternArt
         px[i] = Color.Lerp(px[i], new Color(c.r, c.g, c.b, 1f), a);
     }
 
+    // الغرض: يُرسَم شكل بيضاوي.
     static void Ellipse(float cx, float cy, float rx, float ry, Color c)
     {
         for (int y = Mathf.FloorToInt(cy - ry - 1); y <= Mathf.CeilToInt(cy + ry + 1); y++)
@@ -152,12 +154,13 @@ public static class PatternArt
             {
                 float dx = (x - cx) / rx, dy = (y - cy) / ry;
                 float d = Mathf.Sqrt(dx * dx + dy * dy);
-                float edge = (1f - d) * Mathf.Min(rx, ry);       // بالبكسل تقريباً
+                float edge = (1f - d) * Mathf.Min(rx, ry);
                 float cover = Mathf.Clamp01(edge + 0.5f);
                 if (cover > 0f) Put(x, y, c, cover);
             }
     }
 
+    // الغرض: يُرسَم مستطيل.
     static void Rect(float x0, float y0, float w, float h, Color c)
     {
         for (int y = Mathf.FloorToInt(y0); y < Mathf.CeilToInt(y0 + h); y++)
@@ -165,6 +168,7 @@ public static class PatternArt
                 Put(x, y, c, 1f);
     }
 
+    // الغرض: يُرسَم مثلث.
     static void Tri(Vector2 a, Vector2 b, Vector2 c, Color col)
     {
         int minX = Mathf.FloorToInt(Mathf.Min(a.x, Mathf.Min(b.x, c.x))), maxX = Mathf.CeilToInt(Mathf.Max(a.x, Mathf.Max(b.x, c.x)));

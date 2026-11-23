@@ -1,14 +1,17 @@
 using UnityEngine;
 
-// ==========================================================
-// Trash: سلة المهملات
-// أي شي ينحط فيها يختفي، والصحن يتفضى ويبقى في يدك
-// ==========================================================
+// الغرض من الملف: يُتخلَّص فيها من الأشياء غير المرغوبة.
+
+// الغرض: تُمثَّل الزبالة.
 public class Trash : Station
 {
+    // الغرض: يُمنَع الأخذ منها.
     public override bool CanTake(ChefController chef) { return false; }
+
+    // الغرض: يُسمَح برمي أي شيء.
     public override bool CanPut(KitchenItem i) { return true; }
 
+    // الغرض: يُفرَّغ الصحن ويبقى في اليد.
     public override bool TryCombine(ChefController chef)
     {
         var plate = chef.held as Plate;
@@ -18,6 +21,7 @@ public class Trash : Station
         return true;
     }
 
+    // الغرض: يُحذَف الشيء.
     public override void Put(KitchenItem i)
     {
         if (i != null) Destroy(i.gameObject);

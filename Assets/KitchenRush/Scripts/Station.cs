@@ -1,16 +1,17 @@
 using UnityEngine;
 
-// ==========================================================
-// Station: أي طاولة تقدرين تحطين عليها شي وتاخذينه
-// الصندوق ولوح التقطيع والصحون والتسليم والزبالة كلها مبنية عليها
-// ==========================================================
+// الغرض من الملف: يُعرَّف الأساس المشترك لكل طاولة أو محطة في المطبخ يُوضَع عليها شيء أو يُؤخَذ منها.
+
+// الغرض: تُمثَّل الطاولة العادية، وتُورَث منها باقي المحطات.
 public class Station : MonoBehaviour
 {
-    public KitchenItem item;        // الشي اللي على الطاولة الحين
-    public float topExtra = 0f;     // ارتفاع زيادة فوق الطاولة (مثل الصندوق)
+    public KitchenItem item;
+    public float topExtra = 0f;
 
+    // الغرض: يُحدَّد هل يُمكن الأخذ من المحطة.
     public virtual bool CanTake(ChefController chef) { return item != null; }
 
+    // الغرض: يُعطى الشيء الموجود على المحطة وتُفرَّغ.
     public virtual KitchenItem Take(ChefController chef)
     {
         var i = item;
@@ -18,8 +19,10 @@ public class Station : MonoBehaviour
         return i;
     }
 
+    // الغرض: يُحدَّد هل يُمكن وضع الشيء على المحطة.
     public virtual bool CanPut(KitchenItem i) { return item == null; }
 
+    // الغرض: يُوضَع الشيء على سطح المحطة.
     public virtual void Put(KitchenItem i)
     {
         item = i;
@@ -28,14 +31,13 @@ public class Station : MonoBehaviour
         i.PlaceOn(TopPoint());
     }
 
-    // لما الطباخة شايلة شي والطاولة عليها شي: نحط المكوّن في الصحن
+    // الغرض: يُدمَج ما في اليد مع ما على المحطة (مكوّن في صحن، أو حليب مع مشروب).
     public virtual bool TryCombine(ChefController chef)
     {
         var h = chef.held;
         if (h == null) return false;
         string why;
 
-        // حليب + ماتشا / كورن فليكس
         if (item != null && !(h is Plate) && !(item is Plate))
         {
             if (h.ingredient == Ingredient.Milk && item.CanTakeMilk) { item.AddMilk(); Destroy(chef.Release().gameObject); return true; }
@@ -60,15 +62,16 @@ public class Station : MonoBehaviour
         return false;
     }
 
-    // ليش ما ينحط هنا؟ (يطلع للاعب مع صوت غلط)
+    // الغرض: تُرجَع رسالة الخطأ عند محاولة الوضع في مكان غير مناسب.
     public virtual string RejectReason(KitchenItem i)
     {
         return item != null ? "There's something here already" : "You can't put that here";
     }
 
-    // لما تمسك Space قدام الطاولة (التقطيع)
+    // الغرض: يُنفَّذ العمل على المحطة أثناء الضغط على Space.
     public virtual void Work(ChefController chef, float dt) { }
 
+    // الغرض: يُرجَع التلميح الذي يُعرَض فوق الطبّاخة.
     public virtual string Hint(ChefController chef)
     {
         var h = chef.held;
@@ -77,7 +80,7 @@ public class Station : MonoBehaviour
         return null;
     }
 
-    // سطح الطاولة من فوق
+    // الغرض: تُحسَب نقطة سطح المحطة لوضع الأشياء عليها.
     public Vector3 TopPoint()
     {
         var c = GetComponent<Collider>();

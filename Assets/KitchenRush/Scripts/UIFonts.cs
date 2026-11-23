@@ -1,38 +1,42 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-// ==========================================================
-// UIFonts: خطوط اللعبة (Poppins للواجهة، Lora مائل لكلام الراوي بالقصة)
-// الخطوط مجانية (OFL) في Assets/KitchenRush/Resources/Fonts
-// Apply يمشي على كل النصوص ويحط الخط المناسب حسب (Bold / Italic / Normal)
-// ==========================================================
+// الغرض من الملف: يُطبَّق خط اللعبة (Nina Rounded) على كل النصوص.
+
+// الغرض: تُدار خطوط الواجهة.
 public static class UIFonts
 {
     static Font bold, boldItalic, medium, regular, story, fallback;
     static bool loaded;
 
+    // الغرض: تُحمَّل الخطوط مرة واحدة.
     static void Load()
     {
         if (loaded) return;
         loaded = true;
         fallback = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        bold = Resources.Load<Font>("Fonts/Poppins-Bold");
-        boldItalic = Resources.Load<Font>("Fonts/Poppins-BoldItalic");
-        medium = Resources.Load<Font>("Fonts/Poppins-Medium");
-        regular = Resources.Load<Font>("Fonts/Poppins-Regular");
-        story = Resources.Load<Font>("Fonts/Lora-Italic");
+        bold = Resources.Load<Font>("Fonts/NinaRounded-Bold");
+        boldItalic = Resources.Load<Font>("Fonts/NinaRounded-BoldItalic");
+        medium = Resources.Load<Font>("Fonts/NinaRounded-Medium");
+        regular = medium;
+        story = Resources.Load<Font>("Fonts/NinaRounded-Italic");
     }
 
+    // الغرض: يُرجَع الخط العريض.
     public static Font Bold { get { Load(); return bold != null ? bold : fallback; } }
+
+    // الغرض: يُرجَع الخط العادي.
     public static Font Body { get { Load(); return medium != null ? medium : fallback; } }
+
+    // الغرض: يُرجَع الخط المائل للقصة.
     public static Font Story { get { Load(); return story != null ? story : (medium != null ? medium : fallback); } }
 
-    // يحط الخط على نص واحد حسب ستايله
+    // الغرض: يُطبَّق الخط المناسب على نص واحد.
     public static void Apply(Text t)
     {
         if (t == null) return;
         Load();
-        if (bold == null) return;   // الخطوط مو موجودة: نخلي الخط الأصلي
+        if (bold == null) return;
         switch (t.fontStyle)
         {
             case FontStyle.Bold:
@@ -42,12 +46,12 @@ public static class UIFonts
             case FontStyle.Italic:
                 t.font = story != null ? story : medium; t.fontStyle = FontStyle.Normal; break;
             default:
-                if (t.font == bold || t.font == boldItalic || t.font == story) break;   // سبق وتحدد
+                if (t.font == bold || t.font == boldItalic || t.font == story) break;
                 t.font = medium != null ? medium : regular; break;
         }
     }
 
-    // على كل النصوص تحت كائن
+    // الغرض: يُطبَّق الخط على كل النصوص تحت كائن.
     public static void Apply(GameObject root)
     {
         if (root == null) return;

@@ -4,14 +4,9 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 
-// ==========================================================
-// KitchenHUD: واجهة اللعب، تنبني لحالها أول ما تبدأ المرحلة
-// - بطاقات الطلبات فوق يسار مع شريط الوقت
-// - مؤقت المرحلة فوق بالنص، والنقاط والنجوم فوق يمين
-// - شريط التقطيع فوق اللوح، وتلميح الزر فوق الطباخة، ورسايل قصيرة
-// - شاشة النهاية بالنجوم وزر الإعادة والتالي
-// ما يحتاج تسوين شي بيدك
-// ==========================================================
+// الغرض من الملف: تُبنى واجهة اللعب وتُعرَض (الطلبات، الوقت، الرسائل، الإيقاف، الوصفات، النتيجة).
+
+// الغرض: تُمثَّل واجهة اللعب.
 public class KitchenHUD : MonoBehaviour
 {
     static KitchenHUD I;
@@ -26,7 +21,7 @@ public class KitchenHUD : MonoBehaviour
     int hintFrame = -1;
     Vector3 hintWorld;
 
-    // الكلام تحت الشاشة (Captions)
+    // الغرض: يُحفَظ سطر الكلام.
     struct Line { public string speaker, text; public float hold; }
     readonly Queue<Line> captions = new Queue<Line>();
     RectTransform capPanel;
@@ -45,6 +40,7 @@ public class KitchenHUD : MonoBehaviour
     static readonly Color Pink = new Color(1f, 0.48f, 0.66f);
     static readonly Color Gold = new Color(1f, 0.78f, 0.2f);
 
+    // الغرض: يُتأكَّد من وجود الواجهة.
     public static void Ensure(OrderManager m)
     {
         if (I != null) return;
@@ -54,10 +50,10 @@ public class KitchenHUD : MonoBehaviour
         I.Build();
     }
 
-    // ---------- اللي تناديه السكربتات الثانية ----------
-
+    // الغرض: تُعرَض رسالة سريعة.
     public static void Flash(string msg) { Flash(msg, Color.white); }
 
+    // الغرض: تُعرَض رسالة سريعة بلون.
     public static void Flash(string msg, Color c)
     {
         if (I == null || I.flashText == null) return;
@@ -67,6 +63,7 @@ public class KitchenHUD : MonoBehaviour
         I.flashText.transform.SetAsLastSibling();
     }
 
+    // الغرض: يُعرَض شريط تقدّم فوق محطة.
     public static void Bar(Object key, Vector3 world, float value, Color c)
     {
         if (I == null) return;
@@ -84,6 +81,7 @@ public class KitchenHUD : MonoBehaviour
         I.PlaceAt(b, world);
     }
 
+    // الغرض: يُعرَض تلميح فوق الطبّاخة.
     public static void Hint(Vector3 world, string text)
     {
         if (I == null || I.hintText == null) return;
@@ -92,7 +90,7 @@ public class KitchenHUD : MonoBehaviour
         I.hintFrame = Time.frameCount;
     }
 
-    // تضيف سطر كلام. speaker فاضي = تلميح
+    // الغرض: يُضاف كلام الشخصيات.
     public static void Caption(string speaker, string text, float hold = 2.2f)
     {
         if (I == null) return;
@@ -101,13 +99,13 @@ public class KitchenHUD : MonoBehaviour
 
     public static bool CaptionsBusy { get { return I != null && (I.capActive || I.captions.Count > 0); } }
 
+    // الغرض: تُعرَض شاشة النتيجة.
     public static void ShowResults(OrderManager m)
     {
         if (I != null) I.BuildResults(m);
     }
 
-    // ---------- البناء ----------
-
+    // الغرض: تُبنى الواجهة الأساسية.
     void Build()
     {
         font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
@@ -131,7 +129,6 @@ public class KitchenHUD : MonoBehaviour
             es.AddComponent<InputSystemUIInputModule>();
         }
 
-        // الطلبات فوق يسار
         ticketRow = new GameObject("Orders", typeof(RectTransform)).GetComponent<RectTransform>();
         ticketRow.SetParent(root, false);
         ticketRow.anchorMin = ticketRow.anchorMax = new Vector2(0f, 1f);
@@ -143,12 +140,10 @@ public class KitchenHUD : MonoBehaviour
         h.childControlWidth = h.childControlHeight = false;
         h.childForceExpandWidth = h.childForceExpandHeight = false;
 
-        // المؤقت
         var tp = Panel(root, "Timer", new Vector2(0.5f, 1f), new Vector2(0, -24), new Vector2(200, 76), Dark);
         tp.pivot = new Vector2(0.5f, 1f); tp.anchoredPosition = new Vector2(0, -24);
         timerText = Label(tp, "03:00", 46, Color.white, TextAnchor.MiddleCenter);
 
-        // النقاط والنجوم
         var sp = Panel(root, "Score", new Vector2(1f, 1f), Vector2.zero, new Vector2(270, 76), Dark);
         sp.pivot = new Vector2(1f, 1f); sp.anchoredPosition = new Vector2(-28, -24);
         scoreText = Label(sp, "0", 40, Gold, TextAnchor.MiddleCenter);
@@ -163,12 +158,10 @@ public class KitchenHUD : MonoBehaviour
             starImgs[i] = s;
         }
 
-        // اسم المرحلة تحت يسار
         var lp = Panel(root, "Level", new Vector2(0f, 0f), Vector2.zero, new Vector2(560, 56), Dark);
         lp.pivot = new Vector2(0f, 0f); lp.anchoredPosition = new Vector2(28, 24);
         Label(lp, om.levelTitle + "    [H] Recipes", 22, Color.white, TextAnchor.MiddleCenter);
 
-        // رسالة بالنص تحت
         flashText = Label(root, "", 38, Color.white, TextAnchor.MiddleCenter);
         var fr = flashText.rectTransform;
         fr.anchorMin = fr.anchorMax = new Vector2(0.5f, 0.2f);
@@ -176,14 +169,12 @@ public class KitchenHUD : MonoBehaviour
         var outl = flashText.gameObject.AddComponent<Outline>();
         outl.effectColor = new Color(0, 0, 0, 0.75f); outl.effectDistance = new Vector2(2, -2);
 
-        // تلميح فوق الطباخة
         hintText = Label(root, "", 24, Color.white, TextAnchor.MiddleCenter);
         hintText.rectTransform.anchorMin = hintText.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
         hintText.rectTransform.sizeDelta = new Vector2(400, 40);
         var ho = hintText.gameObject.AddComponent<Outline>();
         ho.effectColor = new Color(0, 0, 0, 0.8f); ho.effectDistance = new Vector2(2, -2);
 
-        // صندوق الكلام تحت
         capPanel = Panel(root, "Caption", new Vector2(0.5f, 0f), Vector2.zero, new Vector2(1180, 96), new Color(0.1f, 0.08f, 0.08f, 0.85f));
         capPanel.pivot = new Vector2(0.5f, 0f);
         capPanel.anchoredPosition = new Vector2(0, 96);
@@ -195,6 +186,7 @@ public class KitchenHUD : MonoBehaviour
         UIFonts.Apply(gameObject);
     }
 
+    // الغرض: يُعرَض الكلام بالتتابع.
     void UpdateCaptions()
     {
         var k = UnityEngine.InputSystem.Keyboard.current;
@@ -227,8 +219,14 @@ public class KitchenHUD : MonoBehaviour
             : "<b><color=#FF9EC4>" + capLine.speaker + ":</color></b>  " + shown;
     }
 
+    // الغرض: تُحدَّث الواجهة كل إطار.
     void LateUpdate()
     {
+        if (om != null && timerText != null)
+        {
+            int t0 = Mathf.CeilToInt(om.timeLeft);
+            timerText.text = (t0 / 60).ToString("00") + ":" + (t0 % 60).ToString("00");
+        }
         if (CardOpen) { UpdateCard(); return; }
         UpdateCaptions();
         if (om == null) return;
@@ -240,11 +238,12 @@ public class KitchenHUD : MonoBehaviour
         int stars = om.Stars;
         for (int i = 0; i < 3; i++) starImgs[i].color = i < stars ? Gold : new Color(1f, 1f, 1f, 0.2f);
 
-        // بطاقات الطلبات
         var gone = new List<Order>();
         foreach (var kv in tickets) if (!om.orders.Contains(kv.Key)) gone.Add(kv.Key);
         foreach (var o in gone) { if (tickets[o] != null) Destroy(tickets[o].gameObject); tickets.Remove(o); }
         foreach (var o in om.orders) if (!tickets.ContainsKey(o)) tickets[o] = MakeTicket(o);
+        float want = tickets.Count >= 3 ? 0.78f : 1f;
+        ticketRow.localScale = Vector3.one * Mathf.MoveTowards(ticketRow.localScale.x, want, Time.unscaledDeltaTime * 2f);
         foreach (var kv in tickets)
         {
             float v = Mathf.Clamp01(kv.Key.timeLeft / kv.Key.patience);
@@ -258,16 +257,13 @@ public class KitchenHUD : MonoBehaviour
             }
         }
 
-        // الرسالة
         float a = Mathf.Clamp01((flashUntil - Time.unscaledTime) / 0.4f);
         var fc = flashText.color; fc.a = a; flashText.color = fc;
 
-        // التلميح
         bool showHint = hintFrame >= Time.frameCount - 1 && !om.ended;
         hintText.gameObject.SetActive(showHint);
         if (showHint) PlaceAt(hintText.rectTransform, hintWorld);
 
-        // الأشرطة اللي ما انطلبت هالفريم تختفي
         foreach (var kv in bars)
         {
             int f;
@@ -275,14 +271,14 @@ public class KitchenHUD : MonoBehaviour
         }
     }
 
-    // خطوات الطبق: وش تقطعين، وش تطبخين، وبعدين الصحن والتسليم
+    // الغرض: تُرجَع خطوات تحضير الوصفة.
     public static string[] Steps(Recipe r)
     {
-        // المشروبات: بدون صحن
         string[] drink = null;
-        if (r.name == "COFFEE") drink = new[] { "Take a cup from the cabinet", "Brew it at the coffee machine", "Serve it to Mom" };
-        else if (r.name == "MATCHA LATTE") drink = new[] { "Take matcha from the cabinet", "Whisk it at the machine", "Add milk from the fridge", "Serve it to Mom" };
-        else if (r.name == "CORNFLAKES") drink = new[] { "Take cereal from the cabinet", "Add milk from the fridge", "Serve the bowl to Mom" };
+        if (r.name == "COFFEE") drink = new[] { "Take a cup from the cabinet", "Brew it at the coffee machine", "Serve it" };
+        else if (r.name == "MATCHA LATTE") drink = new[] { "Take matcha from the cabinet", "Pour hot water at the kettle", "Whisk it with the bamboo whisk", "Add milk from the fridge", "Serve it" };
+        else if (r.name == "BIRTHDAY CAKE") drink = new[] { "Put flour + egg + milk in the bowl", "Hold [Space] to mix the batter", "Bake the batter in the oven", "Chop the strawberries", "Put cake + strawberries on a plate", "Serve it to the family" };
+        else if (r.name == "CORNFLAKES") drink = new[] { "Take a bowl of cereal from the cabinet", "Pour milk on it at the fridge", "Serve the bowl" };
         if (drink != null)
         {
             for (int i = 0; i < drink.Length; i++) drink[i] = (i + 1) + ". " + drink[i];
@@ -309,7 +305,7 @@ public class KitchenHUD : MonoBehaviour
         if (coffee) lines.Add("Brew the coffee at the machine");
         if (matcha) lines.Add("Whisk the matcha at the machine");
         if (meat) lines.Add("Grill the meat");
-        if (fry) lines.Add("Fry the potato");
+        if (fry) lines.Add("Fry the potato in the fryer");
         string all = string.Join(" + ", System.Array.ConvertAll(r.parts, x => x.ToString().ToLower()));
         lines.Add("Put " + all + " on a plate");
         lines.Add("Serve it");
@@ -317,6 +313,7 @@ public class KitchenHUD : MonoBehaviour
         return lines.ToArray();
     }
 
+    // الغرض: تُصنَع تذكرة الطلب.
     RectTransform MakeTicket(Order o)
     {
         var steps = Steps(o.recipe);
@@ -327,6 +324,22 @@ public class KitchenHUD : MonoBehaviour
         title.rectTransform.pivot = new Vector2(0, 1);
         title.rectTransform.anchoredPosition = new Vector2(14, -10);
         title.rectTransform.sizeDelta = new Vector2(-28, 30);
+        if (o.hurry)
+        {
+            t.GetComponent<Image>().color = new Color(1f, 0.86f, 0.8f);
+            var tag = Panel(t, "Hurry", new Vector2(0, 1), Vector2.zero, new Vector2(112, 24), new Color(0.9f, 0.35f, 0.25f));
+            tag.pivot = new Vector2(0, 0);
+            tag.anchoredPosition = new Vector2(10, -2);
+            Label(tag, "HURRY  x2", 13, Color.white, TextAnchor.MiddleCenter);
+        }
+
+        if (!o.hurry && !string.IsNullOrEmpty(o.who))
+        {
+            var wt = Panel(t, "Who", new Vector2(0, 0), Vector2.zero, new Vector2(30 + o.who.Length * 11, 24), new Color(0.36f, 0.6f, 0.85f));
+            wt.pivot = new Vector2(0, 1);
+            wt.anchoredPosition = new Vector2(10, 2);
+            Label(wt, "FOR " + o.who.ToUpper(), 13, Color.white, TextAnchor.MiddleCenter);
+        }
 
         float x = 12;
         foreach (var p in o.recipe.parts)
@@ -340,6 +353,21 @@ public class KitchenHUD : MonoBehaviour
             x += w + 5;
         }
         float tw = Mathf.Max(290, x + 8);
+        var icon = DishIcons.Get(o.recipe.name);
+        if (icon != null)
+        {
+            tw += 70;
+            title.rectTransform.sizeDelta = new Vector2(-100, 30);
+            var holder = Panel(t, "DishIcon", new Vector2(1, 1), Vector2.zero, new Vector2(70, 70), new Color(1f, 1f, 1f, 0.55f));
+            holder.pivot = new Vector2(1, 1);
+            holder.anchoredPosition = new Vector2(-8, -6);
+            var ri = new GameObject("Pic", typeof(RectTransform)).AddComponent<RawImage>();
+            ri.rectTransform.SetParent(holder, false);
+            ri.rectTransform.anchorMin = Vector2.zero; ri.rectTransform.anchorMax = Vector2.one;
+            ri.rectTransform.offsetMin = Vector2.zero; ri.rectTransform.offsetMax = Vector2.zero;
+            ri.texture = icon;
+            ri.raycastTarget = false;
+        }
 
         var stepText = Label(t, string.Join("\n", steps), 15, new Color(0.35f, 0.3f, 0.26f), TextAnchor.UpperLeft);
         stepText.fontStyle = FontStyle.Normal;
@@ -361,12 +389,15 @@ public class KitchenHUD : MonoBehaviour
 
     readonly Dictionary<RectTransform, float> barWidth = new Dictionary<RectTransform, float>();
 
-    // ---------- بطاقة القصة أول كل مرحلة ----------
     RectTransform card;
     Text cardPress;
     float cardOpenedAt, cardWait;
+
+    // الغرض: يُحدَّد هل بطاقة الفصل مفتوحة.
+    public static int CardClosedFrame = -10;
     public static bool CardOpen { get { return I != null && I.card != null && I.card.gameObject.activeSelf; } }
 
+    // الغرض: تُعرَض بطاقة الفصل.
     public static void ShowCard(string chapter, string title, string body)
     {
         if (I == null) return;
@@ -374,6 +405,7 @@ public class KitchenHUD : MonoBehaviour
         Time.timeScale = 0f;
     }
 
+    // الغرض: تُبنى بطاقة الفصل.
     void BuildCard(string chapter, string title, string body)
     {
         if (card != null) Destroy(card.gameObject);
@@ -404,7 +436,7 @@ public class KitchenHUD : MonoBehaviour
         b.rectTransform.sizeDelta = new Vector2(860, 220);
         b.rectTransform.anchoredPosition = new Vector2(0, -190);
 
-        cardPress = Label(page, "Press [Enter] to start", 26, new Color(0.55f, 0.48f, 0.42f), TextAnchor.MiddleCenter);
+        cardPress = Label(page, om != null && om.ended ? "Press [Enter] to continue" : "Press [Enter] to start", 26, new Color(0.55f, 0.48f, 0.42f), TextAnchor.MiddleCenter);
         cardPress.rectTransform.anchorMin = cardPress.rectTransform.anchorMax = new Vector2(0.5f, 0f);
         cardPress.rectTransform.sizeDelta = new Vector2(900, 50);
         cardPress.rectTransform.anchoredPosition = new Vector2(0, 50);
@@ -414,25 +446,28 @@ public class KitchenHUD : MonoBehaviour
         UIFonts.Apply(gameObject);
     }
 
+    // الغرض: تُغلَق بطاقة الفصل عند الضغط.
     void UpdateCard()
     {
         float a = 0.55f + 0.45f * Mathf.Sin((Time.unscaledTime - cardOpenedAt) * 4f);
         cardPress.color = new Color(0.55f, 0.48f, 0.42f, a);
-        // ننتظر شوي (أول فريمات المرحلة تكون ثقيلة) عشان ما تنقفل لحالها
         cardWait += Mathf.Min(Time.unscaledDeltaTime, 0.05f);
         if (cardWait < 0.6f) return;
         var k = UnityEngine.InputSystem.Keyboard.current;
         bool go = k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame || k.spaceKey.wasPressedThisFrame);
         if (!go) return;
         card.gameObject.SetActive(false);
-        Time.timeScale = 1f;
+        CardClosedFrame = Time.frameCount;
+        Time.timeScale = om != null && om.ended ? 0f : 1f;
         KitchenAudio.Play("click");
     }
 
-    // ---------- قائمة الإيقاف (Esc): رجوع، الإعدادات، القائمة الرئيسية، إغلاق ----------
     RectTransform pause, pauseMain, pauseSettings;
+
+    // الغرض: يُحدَّد هل اللعبة موقوفة.
     public static bool Paused { get { return I != null && I.pause != null && I.pause.gameObject.activeSelf; } }
 
+    // الغرض: تُفتَح أو تُغلَق قائمة الإيقاف.
     public static void TogglePause(OrderManager m)
     {
         if (I == null) return;
@@ -454,15 +489,14 @@ public class KitchenHUD : MonoBehaviour
 
     Text pauseTime, pauseScore;
 
+    // الغرض: تُبنى قائمة الإيقاف.
     void BuildPause(OrderManager m)
     {
         pause = Panel(root, "Pause", new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, new Color(0.06f, 0.07f, 0.12f, 0.72f));
         pause.GetComponent<Image>().sprite = null;
         pause.anchorMin = Vector2.zero; pause.anchorMax = Vector2.one; pause.sizeDelta = Vector2.zero;
 
-        // ===== الصفحة الأولى =====
         pauseMain = PauseCard("Paused", m.levelTitle, 700);
-        // الوقت والنقاط
         var chips = new GameObject("Chips", typeof(RectTransform)).GetComponent<RectTransform>();
         chips.SetParent(pauseMain, false);
         chips.anchorMin = chips.anchorMax = new Vector2(0.5f, 1f);
@@ -479,7 +513,6 @@ public class KitchenHUD : MonoBehaviour
         hint.fontStyle = FontStyle.Normal;
         hint.rectTransform.offsetMin = new Vector2(0, 26);
 
-        // ===== الإعدادات =====
         pauseSettings = PauseCard("Settings", "Sound & screen", 560);
         VolumeRow(pauseSettings, "Music", -200, () => KitchenAudio.MusicVolume, v => KitchenAudio.SetVolumes(v, KitchenAudio.SfxVolume));
         VolumeRow(pauseSettings, "Sounds", -280, () => KitchenAudio.SfxVolume, v => KitchenAudio.SetVolumes(KitchenAudio.MusicVolume, v));
@@ -497,7 +530,7 @@ public class KitchenHUD : MonoBehaviour
         UIFonts.Apply(gameObject);
     }
 
-    // بطاقة كريمية: شريط رسومات رفيع فوق، عنوان كبير مائل، وتحته سطر صغير
+    // الغرض: تُصنَع بطاقة قائمة الإيقاف.
     RectTransform PauseCard(string title, string sub, float h)
     {
         var card = Panel(pause, "Card", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(560, h), Paper);
@@ -524,6 +557,7 @@ public class KitchenHUD : MonoBehaviour
         return card;
     }
 
+    // الغرض: تُصنَع شارة صغيرة.
     Text Chip(RectTransform parent, Vector2 pos, string name)
     {
         var c = Panel(parent, "Chip", new Vector2(0.5f, 0.5f), pos, new Vector2(190, 44), new Color(1f, 0.9f, 0.93f));
@@ -534,7 +568,7 @@ public class KitchenHUD : MonoBehaviour
         return v;
     }
 
-    // سطر بالقائمة: أبيض بنقطة لون يسار، والأساسي (رجوع) وردي
+    // الغرض: يُصنَع زر في قائمة الإيقاف.
     RectTransform PauseRow(RectTransform card, string text, float y, bool primary, Color accent, UnityEngine.Events.UnityAction act)
     {
         var b = Panel(card, "Row", new Vector2(0.5f, 1f), new Vector2(0, y), new Vector2(440, 62), primary ? accent : Color.white);
@@ -561,6 +595,7 @@ public class KitchenHUD : MonoBehaviour
         return b;
     }
 
+    // الغرض: يُصنَع سطر التحكم بالصوت.
     void VolumeRow(RectTransform c, string name, float y, System.Func<float> get, System.Action<float> set)
     {
         var l = Label(c, name, 28, Ink, TextAnchor.MiddleLeft);
@@ -589,6 +624,7 @@ public class KitchenHUD : MonoBehaviour
         Label(plus, "+", 34, Color.white, TextAnchor.MiddleCenter);
     }
 
+    // الغرض: تُغلَق اللعبة.
     static void Quit()
     {
 #if UNITY_EDITOR
@@ -598,10 +634,12 @@ public class KitchenHUD : MonoBehaviour
 #endif
     }
 
-    // ---------- كتاب الوصفات (H) ----------
     RectTransform book;
+
+    // الغرض: يُحدَّد هل كتاب الوصفات مفتوح.
     public static bool BookOpen { get { return I != null && I.book != null && I.book.gameObject.activeSelf; } }
 
+    // الغرض: يُفتَح أو يُغلَق كتاب الوصفات.
     public static void ToggleBook(OrderManager m)
     {
         if (I == null) return;
@@ -611,6 +649,7 @@ public class KitchenHUD : MonoBehaviour
         Time.timeScale = open ? 0f : 1f;
     }
 
+    // الغرض: يُبنى كتاب الوصفات.
     void BuildBook(OrderManager m)
     {
         book = Panel(root, "RecipeBook", new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, new Color(0, 0, 0, 0.55f));
@@ -646,6 +685,7 @@ public class KitchenHUD : MonoBehaviour
         UIFonts.Apply(gameObject);
     }
 
+    // الغرض: تُبنى شاشة النتيجة.
     void BuildResults(OrderManager m)
     {
         var dim = Panel(root, "Results", new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, new Color(0, 0, 0, 0.6f));
@@ -690,8 +730,7 @@ public class KitchenHUD : MonoBehaviour
         UIFonts.Apply(gameObject);
     }
 
-    // ---------- أدوات ----------
-
+    // الغرض: يُصنَع زر.
     void MakeButton(RectTransform parent, string text, Vector2 pos, Color c, UnityEngine.Events.UnityAction act)
     {
         var b = Panel(parent, "Button", new Vector2(0.5f, 0f), pos, new Vector2(250, 70), c);
@@ -700,6 +739,7 @@ public class KitchenHUD : MonoBehaviour
         Label(b, text, 26, Color.white, TextAnchor.MiddleCenter);
     }
 
+    // الغرض: يُوضَع عنصر الواجهة فوق نقطة في المشهد.
     void PlaceAt(RectTransform rt, Vector3 world)
     {
         var cam = Camera.main;
@@ -711,6 +751,7 @@ public class KitchenHUD : MonoBehaviour
         rt.anchoredPosition = local;
     }
 
+    // الغرض: تُصنَع لوحة ملوّنة.
     RectTransform Panel(RectTransform parent, string name, Vector2 anchor, Vector2 pos, Vector2 size, Color c)
     {
         var g = new GameObject(name, typeof(RectTransform), typeof(Image));
@@ -726,6 +767,7 @@ public class KitchenHUD : MonoBehaviour
         return rt;
     }
 
+    // الغرض: تُصنَع صورة.
     Image Img(RectTransform parent, Sprite s, Color c)
     {
         var g = new GameObject("Image", typeof(RectTransform), typeof(Image));
@@ -737,6 +779,7 @@ public class KitchenHUD : MonoBehaviour
         return img;
     }
 
+    // الغرض: يُصنَع نص.
     Text Label(RectTransform parent, string text, int size, Color c, TextAnchor align)
     {
         var g = new GameObject("Text", typeof(RectTransform), typeof(Text));
@@ -756,6 +799,7 @@ public class KitchenHUD : MonoBehaviour
         return t;
     }
 
+    // الغرض: يُرجَع لون كل مكوّن.
     static Color IngColor(Ingredient i)
     {
         switch (i)
@@ -769,10 +813,13 @@ public class KitchenHUD : MonoBehaviour
             case Ingredient.Matcha: return new Color(0.45f, 0.68f, 0.3f);
             case Ingredient.Milk: return new Color(0.55f, 0.7f, 0.9f);
             case Ingredient.Cereal: return new Color(0.9f, 0.65f, 0.25f);
+            case Ingredient.Batter: return new Color(0.88f, 0.6f, 0.32f);
+            case Ingredient.Strawberry: return new Color(0.9f, 0.25f, 0.35f);
             default: return new Color(0.95f, 0.72f, 0.1f);
         }
     }
 
+    // الغرض: تُرسَم صورة بزوايا دائرية.
     public static Sprite MakeRounded(int size, int r)
     {
         var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
@@ -790,6 +837,7 @@ public class KitchenHUD : MonoBehaviour
         return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(r, r, r, r));
     }
 
+    // الغرض: تُرسَم صورة نجمة.
     public static Sprite MakeStar(int size)
     {
         var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
@@ -813,6 +861,7 @@ public class KitchenHUD : MonoBehaviour
         return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
     }
 
+    // الغرض: يُتحقَّق من وقوع نقطة داخل شكل.
     static bool Inside(Vector2[] poly, Vector2 p)
     {
         bool c = false;

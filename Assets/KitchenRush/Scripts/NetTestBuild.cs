@@ -1,0 +1,47 @@
+#if UNITY_EDITOR
+// build v61
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEngine;
+
+// الغرض من الملف: لتجربة الأونلاين على نفس الجهاز: نسوي نسخة ويندوز من اللعبة وتنفتح لحالها، ونلعب فيها كلاعب ثاني مع المحرر.
+
+// الغرض: تُبنى نسخة تجربة وتُشغَّل لما يكون فيه ملف buildtest.txt.
+static class NetTestBuild
+{
+    const string Flag = "Assets/KitchenRush/buildtest.txt";
+    // كل مرة مجلد جديد عشان لو النسخة القديمة مفتوحة ما يعلق البناء
+    static string OutDir { get { return "C:/Users/nin27/Downloads/BlueOrbitTest/" + System.DateTime.Now.ToString("HHmmss"); } }
+
+    // الغرض: نطفي Burst بالمحرر لأن ويندوز (Smart App Control) يمنع ملفاته وهذا يطيّح اللعبة.
+    [InitializeOnLoadMethod]
+    static void NoBurst()
+    {
+        Unity.Burst.BurstCompiler.Options.EnableBurstCompilation = false;
+    }
+
+    [InitializeOnLoadMethod]
+    static void Watch()
+    {
+        EditorApplication.delayCall += () =>
+        {
+            if (!File.Exists(Flag) || EditorApplication.isPlayingOrWillChangePlaymode) return;
+            AssetDatabase.DeleteAsset(Flag);
+            File.Delete(Flag);
+            Build();
+        };
+    }
+
+    // الغرض: تُبنى نسخة ويندوز وتنفتح.
+    public static void Build()
+    {
+        var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
+        string exe = OutDir + "/BlueOrbit.exe";
+        var report = BuildPipeline.BuildPlayer(scenes, exe, BuildTarget.StandaloneWindows64, BuildOptions.Development);
+        Debug.Log("Online test build: " + report.summary.result + " (" + report.summary.totalTime + ")");
+        if (report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded)
+            System.Diagnostics.Process.Start(exe, "-logFile \"" + Path.GetDirectoryName(exe) + "/client.log\" --burst-disable-compilation -screen-fullscreen 0 -screen-width 960 -screen-height 540");
+    }
+}
+#endif

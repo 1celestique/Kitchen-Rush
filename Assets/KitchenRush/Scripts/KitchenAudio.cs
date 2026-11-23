@@ -1,12 +1,9 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// ==========================================================
-// KitchenAudio: كل أصوات اللعبة والموسيقى
-// الأصوات مصنوعة بالكود (ما تحتاج ملفات)، ولو حطيتي ملفات صوت
-// في Assets/KitchenRush/Resources/Sounds بنفس الأسماء تنستخدم بدالها:
-// chop, pickup, drop, serve, wrong, ding, burnt, sizzle, music, menu
-// ==========================================================
+// الغرض من الملف: تُصنَع كل الأصوات والموسيقى بالكود وتُشغَّل.
+
+// الغرض: يُمثَّل مشغّل الأصوات.
 public class KitchenAudio : MonoBehaviour
 {
     static KitchenAudio I;
@@ -16,10 +13,10 @@ public class KitchenAudio : MonoBehaviour
     readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();
     readonly Dictionary<Object, AudioSource> loops = new Dictionary<Object, AudioSource>();
 
-    // الصوت (ينحفظ من الإعدادات في القائمة)
     public static float SfxVolume { get { return PlayerPrefs.GetFloat("Vol_Sfx", 0.8f); } }
     public static float MusicVolume { get { return PlayerPrefs.GetFloat("Vol_Music", 0.32f); } }
 
+    // الغرض: يُغيَّر مستوى الصوت ويُحفَظ.
     public static void SetVolumes(float music, float sfx)
     {
         PlayerPrefs.SetFloat("Vol_Music", Mathf.Clamp01(music));
@@ -28,6 +25,7 @@ public class KitchenAudio : MonoBehaviour
         if (I != null && I.music != null) I.music.volume = MusicVolume;
     }
 
+    // الغرض: يُنشأ مشغّل الأصوات مرة واحدة.
     static KitchenAudio Get()
     {
         if (I == null)
@@ -43,8 +41,7 @@ public class KitchenAudio : MonoBehaviour
         return I;
     }
 
-    // ---------- اللي تناديه السكربتات ----------
-
+    // الغرض: يُشغَّل صوت مرة واحدة.
     public static void Play(string name, float volume = 1f)
     {
         var a = Get();
@@ -52,6 +49,7 @@ public class KitchenAudio : MonoBehaviour
         if (c != null) a.sfx.PlayOneShot(c, volume * SfxVolume);
     }
 
+    // الغرض: تُشغَّل الموسيقى.
     public static void Music(string name)
     {
         var a = Get();
@@ -62,7 +60,7 @@ public class KitchenAudio : MonoBehaviour
         a.music.Play();
     }
 
-    // صوت يتكرر وهو شغال (مثل أزيز الشواية)
+    // الغرض: يُشغَّل أو يُوقَف صوت متكرر.
     public static void Loop(Object key, string name, bool on, float volume = 0.5f)
     {
         if (!on && I == null) return;
@@ -82,14 +80,13 @@ public class KitchenAudio : MonoBehaviour
         if (!s.isPlaying) s.Play();
     }
 
+    // الغرض: يُحدَّث مستوى الأصوات.
     void Update()
     {
-        // الموسيقى تهدى لما اللعبة واقفة (كتاب الوصفات)
         if (music != null) music.pitch = Time.timeScale < 0.01f ? 0.85f : 1f;
     }
 
-    // ---------- صناعة الأصوات ----------
-
+    // الغرض: يُجلَب الصوت أو يُصنَع.
     AudioClip Clip(string name)
     {
         AudioClip c;
@@ -100,6 +97,7 @@ public class KitchenAudio : MonoBehaviour
         return c;
     }
 
+    // الغرض: تُحدَّد مواصفات كل صوت.
     static AudioClip Make(string name)
     {
         switch (name)
@@ -115,12 +113,16 @@ public class KitchenAudio : MonoBehaviour
             case "click": return Synth(name, 0.05f, (t, i) => Sine(1200f, t) * Env(t, 0.001f, 0.045f) * 0.4f);
             case "music": return Song(name, 112f, new[] { 0, 5, 9, 7 }, false);
             case "menu": return Song(name, 92f, new[] { 0, 9, 5, 7 }, true);
+            case "horror": return Horror(name);
+            case "flicker": return Synth(name, 0.25f, (t, i) => Noise(i) * (Mathf.Sin(t * 260f) > 0.2f ? 1f : 0f) * Env(t, 0.002f, 0.22f) * 0.25f);
         }
         return null;
     }
 
+    // الغرض: يُعرَّف شكل دالة الموجة.
     delegate float Wave(float t, int i);
 
+    // الغرض: يُحوَّل شكل الموجة إلى صوت.
     static AudioClip Synth(string name, float len, Wave w, bool loop = false)
     {
         int n = Mathf.CeilToInt(len * Rate);
@@ -128,7 +130,6 @@ public class KitchenAudio : MonoBehaviour
         for (int i = 0; i < n; i++) data[i] = w(i / (float)Rate, i);
         if (loop)
         {
-            // يتكرر بدون طقة
             int fade = Rate / 50;
             for (int i = 0; i < fade; i++)
             {
@@ -142,12 +143,21 @@ public class KitchenAudio : MonoBehaviour
         return c;
     }
 
+    // الغرض: تُحسَب الموجة الناعمة.
     static float Sine(float f, float t) { return Mathf.Sin(2f * Mathf.PI * f * t); }
+
+    // الغرض: تُحسَب الموجة المربعة.
     static float Square(float f, float t) { return Mathf.Sin(2f * Mathf.PI * f * t) > 0f ? 1f : -1f; }
+
+    // الغرض: تُحسَب الموجة المثلثة.
     static float Tri(float f, float t) { float p = (t * f) % 1f; return 4f * Mathf.Abs(p - 0.5f) - 1f; }
+
+    // الغرض: يُبدأ الصوت ويُنهى بنعومة.
     static float Env(float t, float a, float d) { return t < a ? t / a : Mathf.Exp(-(t - a) / (d * 0.35f)); }
 
     static uint seed = 22222;
+
+    // الغرض: يُحسَب التشويش.
     static float Noise(int i)
     {
         seed = seed * 1664525u + 1013904223u;
@@ -155,6 +165,8 @@ public class KitchenAudio : MonoBehaviour
     }
 
     static float lastHiss;
+
+    // الغرض: يُحسَب صوت الفحيح.
     static float Hiss(int i)
     {
         float n = Noise(i);
@@ -163,6 +175,7 @@ public class KitchenAudio : MonoBehaviour
         return h;
     }
 
+    // الغرض: يُحسَب صوت الجرس.
     static float Bell(float f, float t, float start)
     {
         float x = t - start;
@@ -170,7 +183,48 @@ public class KitchenAudio : MonoBehaviour
         return (Sine(f, x) + 0.4f * Sine(f * 2.01f, x)) * Env(x, 0.003f, 0.4f);
     }
 
-    // موسيقى خفيفة: أكوردات + لحن بسيط، ٨ بارات وتتكرر
+    // الغرض: يُصنَع جو مخيف: همهمة منخفضة وريح وجرس بعيد، 16 ثانية تتكرر.
+    static AudioClip Horror(string name)
+    {
+        float len = 16f;
+        int n = Mathf.CeilToInt(len * Rate);
+        var data = new float[n];
+        float lp = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float t = i / (float)Rate;
+            float swell = 0.6f + 0.4f * Mathf.Sin(2f * Mathf.PI * t / 8f);
+            float drone = (Sine(55f, t) + 0.8f * Sine(58.25f, t) + 0.35f * Sine(110f, t) * Sine(0.25f, t)) * 0.22f * swell;
+            lp += (Noise(i) - lp) * 0.02f;
+            float wind = lp * (0.9f + 0.6f * Mathf.Sin(2f * Mathf.PI * t / 16f)) * 0.9f;
+            data[i] = drone + wind;
+        }
+        float[] bells = { 3.1f, 10.4f, 13.2f };
+        float[] tones = { 466.16f, 329.63f, 311.13f };
+        for (int b = 0; b < bells.Length; b++)
+        {
+            int s0 = Mathf.FloorToInt(bells[b] * Rate);
+            for (int i = 0; i < Rate * 3 && s0 + i < n; i++)
+            {
+                float x = i / (float)Rate;
+                data[s0 + i] += (Sine(tones[b], x) + 0.5f * Sine(tones[b] * 1.41f, x)) * Mathf.Exp(-x * 1.4f) * 0.09f;
+            }
+        }
+        float peak = 0.001f;
+        foreach (var v in data) peak = Mathf.Max(peak, Mathf.Abs(v));
+        int fade = Rate / 20;
+        for (int i = 0; i < n; i++)
+        {
+            data[i] = data[i] / peak * 0.75f;
+            if (i < fade) data[i] *= i / (float)fade;
+            if (i > n - fade) data[i] *= (n - i) / (float)fade;
+        }
+        var c = AudioClip.Create(name, n, 1, Rate, false);
+        c.SetData(data, 0);
+        return c;
+    }
+
+    // الغرض: تُصنَع مقطوعة موسيقية.
     static AudioClip Song(string name, float bpm, int[] prog, bool soft)
     {
         float beat = 60f / bpm;
@@ -178,7 +232,7 @@ public class KitchenAudio : MonoBehaviour
         float len = bars * 4 * beat;
         int n = Mathf.CeilToInt(len * Rate);
         var data = new float[n];
-        float root = 261.63f; // C
+        float root = 261.63f;
         int[] major = { 0, 4, 7 };
         int[] minor = { 0, 3, 7 };
         int[] mel = { 7, 9, 12, 9, 7, 4, 5, 7, 12, 11, 9, 7, 4, 5, 4, 2 };
@@ -190,15 +244,12 @@ public class KitchenAudio : MonoBehaviour
             float barStart = bar * 4 * beat;
             for (int b8 = 0; b8 < 8; b8++)
             {
-                // أربيجيو ناعم
                 float st = barStart + b8 * beat / 2f;
                 int note = deg + tri[b8 % 3] + (b8 % 4 == 3 ? 12 : 0);
                 AddNote(data, st, beat * 0.5f, root * Mathf.Pow(2f, note / 12f), soft ? 0.07f : 0.08f, 1);
             }
-            // باص
             AddNote(data, barStart, beat * 2f, root / 2f * Mathf.Pow(2f, deg / 12f), 0.12f, 2);
             AddNote(data, barStart + beat * 2f, beat * 2f, root / 2f * Mathf.Pow(2f, (deg + 7) / 12f), 0.1f, 2);
-            // لحن
             if (!soft || bar % 2 == 1)
                 for (int q = 0; q < 4; q++)
                 {
@@ -206,7 +257,6 @@ public class KitchenAudio : MonoBehaviour
                     int m = mel[(bar * 4 + q) % mel.Length];
                     AddNote(data, barStart + q * beat, beat * 0.9f, root * 2f * Mathf.Pow(2f, (m - 12 + (deg > 6 ? 0 : 0)) / 12f), 0.05f, 0);
                 }
-            // طقطقة خفيفة على الإيقاع
             if (!soft)
                 for (int q = 0; q < 4; q++)
                 {
@@ -222,6 +272,7 @@ public class KitchenAudio : MonoBehaviour
         return c;
     }
 
+    // الغرض: تُضاف نوتة للمقطوعة.
     static void AddNote(float[] data, float start, float len, float f, float vol, int kind)
     {
         int s0 = Mathf.FloorToInt(start * Rate);
@@ -233,9 +284,9 @@ public class KitchenAudio : MonoBehaviour
             float t = i / (float)Rate;
             float env = t < 0.01f ? t / 0.01f : Mathf.Exp(-(t - 0.01f) / (len * 0.6f));
             float w;
-            if (kind == 0) w = Sine(f, t) * 0.7f + Tri(f * 2f, t) * 0.15f;       // لحن
-            else if (kind == 1) w = Tri(f, t) * 0.6f + Sine(f * 2f, t) * 0.2f;   // أربيجيو
-            else w = Sine(f, t) + Sine(f * 2f, t) * 0.25f;                       // باص
+            if (kind == 0) w = Sine(f, t) * 0.7f + Tri(f * 2f, t) * 0.15f;
+            else if (kind == 1) w = Tri(f, t) * 0.6f + Sine(f * 2f, t) * 0.2f;
+            else w = Sine(f, t) + Sine(f * 2f, t) * 0.25f;
             data[k] += w * env * vol;
         }
     }

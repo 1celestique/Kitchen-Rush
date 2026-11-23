@@ -1,33 +1,35 @@
 using UnityEngine;
 
-// ==========================================================
-// Crate: كبت المكونات (أو الثلاجة للحليب)
-// يعطيك مكوّن كل ما ضغطتي E وما يخلص، وبابه ينفتح شوي
-// ==========================================================
+// الغرض من الملف: يُؤخَذ منه المكوّن بلا نهاية (كبت، صندوق، أو ثلاجة الحليب).
+
+// الغرض: يُمثَّل مصدر المكوّنات.
 public class Crate : Station
 {
     public Ingredient ingredient;
     public Material itemMaterial;
-    public GameObject itemPrefab;       // مجسم الأكل (من Food Kit)
-    public GameObject processedPrefab;  // شكله بعد التقطيع/التحضير
-    public Transform door;              // الباب (ينفتح لما تاخذين)
+    public GameObject itemPrefab;
+    public GameObject processedPrefab;
+    public Transform door;
     public float doorAngle = -100f;
-    public bool isFridge;               // الثلاجة: ما ينحط فوقها شي
+    public bool isFridge;
 
     float openUntil = -1f;
     float doorT;
 
+    // الغرض: يُسمَح بالأخذ دائماً.
     public override bool CanTake(ChefController chef) { return true; }
 
-    // ما ينحط شي فوق الكبت/الصندوق/الثلاجة
+    // الغرض: يُمنَع الوضع فوقه.
     public override bool CanPut(KitchenItem i) { return false; }
 
+    // الغرض: تُرجَع رسالة الخطأ عند محاولة الوضع فوقه.
     public override string RejectReason(KitchenItem i)
     {
-        if (isFridge) return i != null && i.ingredient == Ingredient.Matcha && !i.chopped ? "Whisk the matcha first!" : "That doesn't go in the fridge";
+        if (isFridge) return i != null && i.ingredient == Ingredient.Matcha && !i.chopped ? (i.water ? "Whisk the matcha first!" : "Pour hot water from the kettle first") : "That doesn't go in the fridge";
         return "Put it on an empty counter";
     }
 
+    // الغرض: يُصنَع مكوّن جديد ويُفتَح الباب.
     public override KitchenItem Take(ChefController chef)
     {
         if (item != null) return base.Take(chef);
@@ -35,23 +37,23 @@ public class Crate : Station
         return ItemFactory.Create(ingredient, itemMaterial, itemPrefab, processedPrefab);
     }
 
+    // الغرض: يُفتَح الباب لفترة قصيرة.
     void Open() { openUntil = Time.time + 0.6f; }
 
+    // الغرض: يُضاف الحليب للمشروب، أو يُوضَع المكوّن مباشرة في الصحن.
     public override bool TryCombine(ChefController chef)
     {
         if (item != null) return base.TryCombine(chef);
         var h = chef.held;
         if (h == null) return false;
 
-        // الثلاجة: الماتشا أو الكورن فليكس ياخذ حليب على طول
         if (ingredient == Ingredient.Milk && !(h is Plate))
         {
             if (h.CanTakeMilk) { Open(); h.AddMilk(); return true; }
-            if (h.ingredient == Ingredient.Matcha && !h.chopped) { KitchenHUD.Flash("Whisk the matcha first!"); return true; }
+            if (h.ingredient == Ingredient.Matcha && !h.chopped) { KitchenHUD.Flash(h.water ? "Whisk the matcha first!" : "Pour hot water from the kettle first"); return true; }
             return false;
         }
 
-        // لو شايلة صحن: المكوّن يروح في الصحن على طول (مثل الخبز)
         var plate = h as Plate;
         if (plate == null) return false;
         var it = ItemFactory.Create(ingredient, itemMaterial, itemPrefab, processedPrefab);
@@ -62,6 +64,7 @@ public class Crate : Station
         return true;
     }
 
+    // الغرض: يُرجَع تلميح ما بداخله.
     public override string Hint(ChefController chef)
     {
         var h = chef.held;
@@ -71,6 +74,7 @@ public class Crate : Station
         return null;
     }
 
+    // الغرض: يُرجَع اسم المكوّن للتلميح.
     static string Name(Ingredient i)
     {
         switch (i)
@@ -80,10 +84,14 @@ public class Crate : Station
             case Ingredient.Milk: return "milk";
             case Ingredient.Cereal: return "cereal";
             case Ingredient.Bun: return "bread";
+            case Ingredient.Flour: return "flour";
+            case Ingredient.Egg: return "an egg";
+            case Ingredient.Strawberry: return "strawberries";
             default: return i.ToString().ToLower();
         }
     }
 
+    // الغرض: يُحرَّك الباب بنعومة.
     void Update()
     {
         if (door == null) return;

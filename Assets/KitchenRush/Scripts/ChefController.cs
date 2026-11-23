@@ -2,22 +2,17 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-// ==========================================================
-// ChefController: الطباخة
-// WASD حركة، Shift اندفاع، E تاخذ أو تحط على الطاولة اللي قدامها
-// Space تقطّع، والتلميح يطلع فوقها
-// v2: حركة ناعمة (تسارع وتباطؤ)، لفة ناعمة، ورجلين ويدين تتحرك
-//     وهي تمشي، ونطة خفيفة، وانضغاط مع الاندفاع، ويدينها لقدام لما تشيل شي
-// isActive نستخدمه بعدين للتبديل بين الطباختين بزر Tab
-// ==========================================================
+// الغرض من الملف: يُتحكَّم في حركة الطبّاخة (نينا) وتفاعلها مع المطبخ.
+
+// الغرض: تُمثَّل الطبّاخة.
 [RequireComponent(typeof(CharacterController))]
 public class ChefController : MonoBehaviour
 {
     [Header("الحركة")]
     public float speed = 6f;
-    public float acceleration = 50f;     // كم بسرعة توصل لسرعتها
-    public float deceleration = 40f;     // كم بسرعة توقف
-    public float turnSharpness = 18f;    // كم بسرعة تلف
+    public float acceleration = 50f;
+    public float deceleration = 40f;
+    public float turnSharpness = 18f;
     public float gravity = -20f;
 
     [Header("الاندفاع (Shift)")]
@@ -31,8 +26,8 @@ public class ChefController : MonoBehaviour
 
     [Header("الأنيميشن")]
     public bool animateBody = true;
-    public float walkAnimSpeed = 1.8f;   // سرعة حركة المشي الأصلية (للشخصية الحقيقية)
-    public float stepSpeed = 12f;        // سرعة الخطوات
+    public float walkAnimSpeed = 1.8f;
+    public float stepSpeed = 12f;
     public float legSwing = 35f;
     public float bobHeight = 0.07f;
     public float leanAngle = 8f;
@@ -40,8 +35,11 @@ public class ChefController : MonoBehaviour
     public bool isActive = true;
     public KitchenItem held;
 
-    // وضع العرض (Demo): لاعب آلي يحرك نينا
     public static bool BotMode;
+
+    // الغرض: كل ما يبدأ التشغيل يرجع التحكم للاعب (حتى لو البوت انقطع بنص مرحلة).
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() { BotMode = false; }
     [System.NonSerialized] public Vector3 botInput;
     [System.NonSerialized] public bool botInteract, botWork;
 
@@ -50,12 +48,14 @@ public class ChefController : MonoBehaviour
     Vector3 dashDir, moveVel;
     Transform visual, legL, legR, armL, armR;
     Animator anim;
+    ChibiAnim chibi;
     Transform footL, footR, modelRoot;
-    public float footHeight = 0.08f;     // ارتفاع كاحل الشخصية عن الأرض
+    public float footHeight = 0.08f;
     bool hasSpeed, hasCarry, hasWork, hasFidget;
     float standT;
-    public float fidgetAfter = 8f;      // كم ثانية واقفة قبل ما تسوي حركة الوقوف الكاملة
+    public float fidgetAfter = 8f;
 
+    // الغرض: تُجهَّز الحركة واليد والأنيميشن.
     void Awake()
     {
         cc = GetComponent<CharacterController>();
@@ -65,7 +65,6 @@ public class ChefController : MonoBehaviour
             hand.SetParent(transform, false);
             hand.localPosition = new Vector3(0f, 0.95f, 0.55f);
         }
-        // لو فيه شخصية حقيقية (Mixamo) نستخدم حركاتها بدل الحركة المصنوعة
         anim = GetComponentInChildren<Animator>();
         if (anim != null && anim.runtimeAnimatorController != null)
         {
@@ -86,9 +85,14 @@ public class ChefController : MonoBehaviour
             }
         }
         else anim = null;
+        chibi = GetComponentInChildren<ChibiAnim>();
+        if (chibi != null) animateBody = false;
+        // لو موديل نينا الـ 3D موجود، يطلع مكان الشكل القديم
+        if (chibi != null && Nina3D.Available) Nina3D.Attach(transform, chibi, 0f);
         if (animateBody) SetupVisual();
     }
 
+    // الغرض: تُقرَأ الأزرار وتُحرَّك الطبّاخة ويُعرَض التلميح.
     void Update()
     {
         float dt = Time.deltaTime;
@@ -109,12 +113,10 @@ public class ChefController : MonoBehaviour
         var cam = Camera.main;
         if (cam != null && !BotMode) input = Quaternion.Euler(0f, cam.transform.eulerAngles.y, 0f) * input;
 
-        // تسارع وتباطؤ ناعم
         Vector3 target = input * speed;
         float rate = input.sqrMagnitude > 0.01f ? acceleration : deceleration;
         moveVel = Vector3.MoveTowards(moveVel, target, rate * dt);
 
-        // الاندفاع
         cooldownT -= dt;
         if (isActive && k != null && k.leftShiftKey.wasPressedThisFrame && cooldownT <= 0f)
         {
@@ -137,7 +139,6 @@ public class ChefController : MonoBehaviour
         vel.y = vy;
         cc.Move(vel * dt);
 
-        // لفة ناعمة لجهة الأزرار
         Vector3 face = input.sqrMagnitude > 0.01f ? input : (dashT > 0f ? dashDir : Vector3.zero);
         if (face.sqrMagnitude > 0.01f)
             transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(face), 1f - Mathf.Exp(-turnSharpness * dt));
@@ -146,7 +147,6 @@ public class ChefController : MonoBehaviour
         botInteract = false;
         if (isActive && ePressed) Interact();
 
-        // التقطيع: امسكي Space وأنتي قدام اللوح ويدك فاضية
         workT -= dt;
         if (isActive)
         {
@@ -158,23 +158,28 @@ public class ChefController : MonoBehaviour
         }
 
         if (animateBody) Animate(dt);
+        else if (chibi != null)
+        {
+            Vector3 cv = cc.velocity; cv.y = 0f;
+            chibi.mode = cv.magnitude > 0.3f ? ChibiAnim.Mode.Walk : ChibiAnim.Mode.Idle;
+            chibi.carry = held != null;
+            chibi.work = workT > 0f;
+        }
         else if (anim != null)
         {
             Vector3 v = cc.velocity;
             float t = Mathf.Clamp01(new Vector3(v.x, 0f, v.z).magnitude / speed);
             if (hasSpeed) anim.SetFloat("Speed", t, 0.05f, dt);
-            // سرعة الخطوات تمشي مع سرعة الحركة عشان ما تزحلق
             float hv = new Vector3(v.x, 0f, v.z).magnitude;
             anim.speed = hv > 0.3f ? Mathf.Clamp(hv / walkAnimSpeed, 1f, 2.6f) : 1f;
             if (hasCarry) anim.SetBool("Carry", held != null);
             if (hasWork) anim.SetBool("Work", workT > 0f);
-            // لو وقفت فترة طويلة بدون شي في يدها: حركة الوقوف الكاملة مرة وحدة
             if (hv < 0.1f && held == null && workT <= 0f) standT += dt; else standT = 0f;
             if (hasFidget && standT > fidgetAfter) { anim.SetTrigger("Fidget"); standT = -6f; }
         }
     }
 
-    // رجول الشخصية دايم على الأرض (عشان ما تطير)
+    // الغرض: تُثبَّت القدمان على الأرض.
     void LateUpdate()
     {
         if (modelRoot == null || footL == null || footR == null) return;
@@ -186,8 +191,7 @@ public class ChefController : MonoBehaviour
         modelRoot.localPosition = lp;
     }
 
-    // ---------- الأنيميشن ----------
-
+    // الغرض: تُجمَع أجزاء الشكل البسيط لتحريكها.
     void SetupVisual()
     {
         visual = transform.Find("Visual");
@@ -206,7 +210,7 @@ public class ChefController : MonoBehaviour
         armR = Pivot("Coat_ArmR", 1.0f);
     }
 
-    // نقطة دوران عند الورك أو الكتف عشان الرجل واليد تتحرك من فوق
+    // الغرض: تُصنَع نقطة دوران لليد أو الرجل.
     Transform Pivot(string partName, float y)
     {
         var part = visual.Find(partName);
@@ -218,6 +222,7 @@ public class ChefController : MonoBehaviour
         return p;
     }
 
+    // الغرض: يُحرَّك الشكل البسيط بالكود (مشي ونطّة وحمل).
     void Animate(float dt)
     {
         if (visual == null) return;
@@ -230,7 +235,6 @@ public class ChefController : MonoBehaviour
         if (legL) legL.localRotation = Quaternion.Euler(swing, 0f, 0f);
         if (legR) legR.localRotation = Quaternion.Euler(-swing, 0f, 0f);
 
-        // لما تشيل شي يدينها لقدام
         float armHold = held != null ? -75f : 0f;
         if (workT > 0f) { armHold = -70f + Mathf.Sin(Time.time * 28f) * 30f; swing = 0f; }
         if (armL) armL.localRotation = Quaternion.Slerp(armL.localRotation, Quaternion.Euler(armHold - swing * 0.8f * (held != null ? 0.2f : 1f), 0f, 0f), 1f - Mathf.Exp(-20f * dt));
@@ -245,8 +249,7 @@ public class ChefController : MonoBehaviour
         visual.localScale = new Vector3(1f + squash * 0.15f, 1f - squash * 0.15f + breathe, 1f + squash * 0.15f);
     }
 
-    // ---------- الأخذ والوضع ----------
-
+    // الغرض: تُوجَد أقرب محطة أمام الطبّاخة.
     public Station FindStation()
     {
         Vector3 center = transform.position + transform.forward * 0.75f + Vector3.up * 0.6f;
@@ -262,6 +265,7 @@ public class ChefController : MonoBehaviour
         return best;
     }
 
+    // الغرض: يُنفَّذ الأخذ أو الدمج أو الوضع عند الضغط على E.
     void Interact()
     {
         var s = FindStation();
@@ -287,14 +291,13 @@ public class ChefController : MonoBehaviour
             }
             else
             {
-                // مكان غلط: ما ينحط، ويطلع صوت ورسالة
                 KitchenAudio.Play("wrong");
                 KitchenHUD.Flash(s.RejectReason(held), new Color(1f, 0.6f, 0.5f));
             }
         }
     }
 
-    // الشي اللي في يدها راح (انحط في صحن أو انسلم)
+    // الغرض: يُترَك ما في اليد.
     public KitchenItem Release()
     {
         var i = held;
@@ -302,11 +305,14 @@ public class ChefController : MonoBehaviour
         return i;
     }
 
-    // تنادى من لوح التقطيع عشان يدينها تتحرك
+    // الغرض: يُسجَّل أن الطبّاخة تعمل الآن.
     public void MarkWorking() { workT = 0.1f; lastWork = Time.time; }
     float lastWork = -10f;
-    public bool IsWorking { get { return Time.time - lastWork < 0.35f; } }   // تقطع/تحضّر الحين (مع مهلة صغيرة)
 
+    // الغرض: يُحدَّد هل الطبّاخة تعمل الآن.
+    public bool IsWorking { get { return Time.time - lastWork < 0.35f; } }
+
+    // الغرض: يُحمَل الشيء في اليد.
     public void Hold(KitchenItem it)
     {
         held = it;

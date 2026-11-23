@@ -4,23 +4,23 @@ using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-// ==========================================================
-// IntroCutscene: بداية القصة بشكل كتاب قصص
-// صور ثابتة من الصالة (تنصوّر من المشهد أول ما يبدأ) داخل إطار،
-// كل صورة تقرّب وتتحرك شوي شوي، والكلام ينكتب تحتها
-// نينا تشرب قهوة وترسم مطعمها ← الجدة تمدحها ← الأم تناديها ← المرحلة ١
-// Enter: الجاي   ·   Esc: تخطي
-// الكلام تقدرين تعدلينه من الـ Inspector (Story)
-// ==========================================================
+// الغرض من الملف: تُعرَض قصة البداية بصفحات ثابتة على شكل كتاب قصص.
+
+// الغرض: تُمثَّل مشهد القصة.
 public class IntroCutscene : MonoBehaviour
 {
+    // الغرض: يُحفَظ سطر القصة (اللقطة والمتكلّم والكلام).
     [System.Serializable]
     public class Line
     {
-        public int shot;          // 0 الغرفة كاملة، 1 الرسمة، 2 نينا قريب، 3 الجدة، 4 باب المطبخ
-        public string speaker;    // فاضي = كلام الراوي
+        public int shot;
+        public string speaker;
+
+        // الغرض: يُنشأ سطر فارغ.
         [TextArea] public string text;
         public Line() { }
+
+        // الغرض: يُنشأ سطر بقيمه.
         public Line(int s, string sp, string t) { shot = s; speaker = sp; text = t; }
     }
 
@@ -28,11 +28,15 @@ public class IntroCutscene : MonoBehaviour
     public Transform nina, granny, sketch;
     public Vector3 door;
     public string bookTitle = "Chapter 0  ·  The Dream";
+    [Header("لقطات جاهزة (لو موجودة تُستخدم بدل اللقطات الثابتة)")]
+    public Transform[] shotCams;
+    [Header("رقم المرحلة اللي تبدأ بعد القصة (0 = يفتح nextScene)")]
+    public int playLevelNumber = 0;
     [Header("نينا منسدحة على الكنبة")]
-    public Vector3 seat = new Vector3(0.2f, 0.49f, 1.41f);   // نص الكنبة وارتفاع المقعد
-    public bool flipLying = false;                            // لو طلع وجهها للجدار حطيه صح
-    public float bodyThickness = 0.09f;                       // نص سماكة الجسم تحت العظام
-    public float seatForward = -0.06f;                        // تقديمها شوي لقدام على المقعد
+    public Vector3 seat = new Vector3(0.2f, 0.49f, 1.41f);
+    public bool flipLying = false;
+    public float bodyThickness = 0.09f;
+    public float seatForward = -0.06f;
     Vector3 ninaCenter, headPos, handsPos, faceDir = Vector3.right;
     bool isLying;
 
@@ -47,9 +51,10 @@ public class IntroCutscene : MonoBehaviour
         new Line(2, "Nina", "Coming, Mom! ...Maybe today is where it all starts."),
     };
 
-    const int Shots = 5;
+    int Shots = 5;
     Camera cam;
-    RenderTexture[] pics = new RenderTexture[Shots];
+    RenderTexture[] pics;
+    bool UseShotCams { get { return shotCams != null && shotCams.Length > 0; } }
 
     Font font;
     RectTransform page;
@@ -64,6 +69,7 @@ public class IntroCutscene : MonoBehaviour
     float kbTime;
     Vector2 kbFrom, kbTo;
 
+    // الغرض: تُجهَّز الشخصيات والواجهة وتُبدأ القصة.
     IEnumerator Start()
     {
         Time.timeScale = 1f;
@@ -71,11 +77,12 @@ public class IntroCutscene : MonoBehaviour
         KitchenAudio.Music("menu");
         BuildUI();
 
-        // نخلي الشخصيات تاخذ وضعيتها، وبعدين نصوّر كل لقطة
         yield return null;
         yield return null;
         yield return new WaitForSeconds(0.2f);
-        yield return LayOnSofa();
+        Shots = UseShotCams ? shotCams.Length : 5;
+        pics = new RenderTexture[Shots];
+        if (!UseShotCams) yield return LayOnSofa();
         yield return new WaitForSeconds(0.1f);
         if (cam != null)
         {
@@ -90,7 +97,6 @@ public class IntroCutscene : MonoBehaviour
                 cam.Render();
                 cam.targetTexture = null;
             }
-            // بعد التصوير الكاميرا ما تعرض المشهد، بس خلفية الكتاب
             cam.cullingMask = 0;
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.16f, 0.11f, 0.09f);
@@ -98,11 +104,34 @@ public class IntroCutscene : MonoBehaviour
         yield return Run();
     }
 
-    // نلف نينا على طول الكنبة ونحطها على المقعد (حسب شكل الحركة)
+    // الغرض: تُوضَع نينا مستلقية على الكنب.
     IEnumerator LayOnSofa()
     {
         ninaCenter = nina != null ? nina.position + Vector3.up * 0.6f : seat;
         if (nina == null) yield break;
+        var ca = nina.GetComponentInChildren<ChibiAnim>();
+        if (ca != null)
+        {
+            // نينا بالشكل الجديد: جالسة على الكنب وترسم بالدفتر اللي بحضنها
+            ca.mode = ChibiAnim.Mode.Sit;
+            ca.carry = true;
+            float s = ca.transform.lossyScale.y;
+            nina.rotation = Quaternion.Euler(0f, 180f, 0f);
+            nina.position = new Vector3(seat.x, seat.y + 0.03f - 0.42f * s, seat.z - 0.02f);
+            yield return null;
+            Vector3 fwd = nina.forward;
+            if (sketch != null)
+            {
+                sketch.position = nina.position + Vector3.up * (0.42f * s + 0.1f) + fwd * 0.32f * s;
+                sketch.rotation = Quaternion.Euler(-25f, 180f, 0f);
+            }
+            ninaCenter = nina.position + Vector3.up * 0.75f * s;
+            headPos = ca.head != null ? ca.head.position + Vector3.up * 0.24f * s : ninaCenter + Vector3.up * 0.4f;
+            handsPos = sketch != null ? sketch.position : ninaCenter;
+            faceDir = fwd;
+            isLying = false;
+            yield break;
+        }
         var an = nina.GetComponentInChildren<Animator>();
         if (an == null || !an.isHuman) yield break;
         var head = an.GetBoneTransform(HumanBodyBones.Head);
@@ -110,7 +139,6 @@ public class IntroCutscene : MonoBehaviour
         var fl = an.GetBoneTransform(HumanBodyBones.LeftFoot);
         var fr = an.GetBoneTransform(HumanBodyBones.RightFoot);
         if (head == null || hips == null || fl == null || fr == null) yield break;
-        // حدود الجسم الحقيقية حسب الوضعية (مو حدود الوقفة الأصلية)
         foreach (var sm in nina.GetComponentsInChildren<SkinnedMeshRenderer>()) sm.updateWhenOffscreen = true;
         yield return null;
         yield return null;
@@ -118,7 +146,7 @@ public class IntroCutscene : MonoBehaviour
         axis.y = 0f;
         if (axis.magnitude > 0.6f)
         {
-            Vector3 want = flipLying ? Vector3.left : Vector3.right;    // الراس جهة المخدة الوردية
+            Vector3 want = flipLying ? Vector3.left : Vector3.right;
             nina.RotateAround(hips.position, Vector3.up, Vector3.SignedAngle(axis, want, Vector3.up));
             yield return null;
         }
@@ -131,7 +159,6 @@ public class IntroCutscene : MonoBehaviour
         float bottom = b.min.y;
         if (lying)
         {
-            // أسفل الجسم من العظام (الصدر والحوض والرجلين)، عشان اليدين أو الشعر ما يرفعونها
             float low = float.MaxValue;
             foreach (var bone in new[] { HumanBodyBones.Hips, HumanBodyBones.Spine, HumanBodyBones.Chest, HumanBodyBones.LeftUpperLeg, HumanBodyBones.RightUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.RightLowerLeg })
             {
@@ -147,7 +174,6 @@ public class IntroCutscene : MonoBehaviour
         ninaCenter = b.center;
         headPos = head.position;
         isLying = lying;
-        // الكراسة تحت يدينها على الكنبة (كأنها ترسم وهي منسدحة)
         var hl = an.GetBoneTransform(HumanBodyBones.LeftHand);
         var hr = an.GetBoneTransform(HumanBodyBones.RightHand);
         if (lying && sketch != null && hl != null && hr != null)
@@ -157,13 +183,14 @@ public class IntroCutscene : MonoBehaviour
             faceDir = h - head.position; faceDir.y = 0f;
             faceDir = faceDir.sqrMagnitude > 0.0001f ? faceDir.normalized : Vector3.right;
             sketch.position = new Vector3(h.x, seat.y + 0.01f, Mathf.Lerp(h.z, seat.z, 0.3f) - 0.05f) + faceDir * 0.06f;
-            // الرسمة تنقرا من جهة وجهها
             sketch.rotation = Quaternion.Euler(0f, Mathf.Atan2(-faceDir.x, -faceDir.z) * Mathf.Rad2Deg, 0f);
         }
     }
 
+    // الغرض: يُحدَّد موضع الكاميرا لكل لقطة.
     void ShotPose(int s, out Vector3 pos, out Vector3 look)
     {
+        if (UseShotCams && shotCams[s] != null) { pos = shotCams[s].position; look = pos + shotCams[s].forward; return; }
         Vector3 c = ninaCenter;
         Vector3 n = nina != null ? nina.position : Vector3.zero;
         switch (s)
@@ -175,7 +202,6 @@ public class IntroCutscene : MonoBehaviour
             case 2:
                 if (isLying)
                 {
-                    // الكاميرا قدام وجهها، تطالعها هي والكراسة
                     look = Vector3.Lerp(c, headPos, 0.35f);
                     pos = look + new Vector3(0.15f, 0.45f, -1.75f);
                 }
@@ -204,6 +230,7 @@ public class IntroCutscene : MonoBehaviour
         }
     }
 
+    // الغرض: تُحرَّك الصورة حركة تقريب بطيئة.
     void Update()
     {
         var k = Keyboard.current;
@@ -215,7 +242,6 @@ public class IntroCutscene : MonoBehaviour
             bokeh[i].anchoredPosition = new Vector2(Mathf.Sin(t * 0.12f + sd) * 60f, Mathf.Sin(t * 0.1f + sd * 1.3f) * 50f);
         }
 
-        // الصورة تقرّب وتتحرك بهدوء (مثل كتب القصص المتحركة)
         if (picture != null && shown >= 0)
         {
             kbTime += Time.deltaTime;
@@ -226,9 +252,9 @@ public class IntroCutscene : MonoBehaviour
         }
     }
 
+    // الغرض: تُعرَض الجمل بالتتابع.
     IEnumerator Run()
     {
-        // العنوان، وبعدين تفتح الصفحة
         titleText.text = bookTitle;
         for (float t = 0f; t < 1f; t += Time.deltaTime / 1.2f) { fade.color = new Color(0, 0, 0, 1f - t); yield return null; }
         fade.color = new Color(0, 0, 0, 0);
@@ -243,7 +269,7 @@ public class IntroCutscene : MonoBehaviour
         if (!leaving) yield return Leave();
     }
 
-    // تقليب الصفحة: الصورة القديمة تطلع والجديدة تدخل بميلان خفيف
+    // الغرض: تُقلَب الصفحة وتُصوَّر اللقطة الجديدة.
     IEnumerator TurnPage(int shot)
     {
         if (shown >= 0)
@@ -281,6 +307,7 @@ public class IntroCutscene : MonoBehaviour
         page.localScale = Vector3.one;
     }
 
+    // الغرض: تُكتَب الجملة حرفاً حرفاً.
     IEnumerator Say(Line l)
     {
         bool narrator = string.IsNullOrEmpty(l.speaker);
@@ -308,6 +335,7 @@ public class IntroCutscene : MonoBehaviour
         }
     }
 
+    // الغرض: يُرجَع لون اسم المتكلّم.
     static Color SpeakerColor(string speaker)
     {
         switch (speaker)
@@ -319,6 +347,7 @@ public class IntroCutscene : MonoBehaviour
         }
     }
 
+    // الغرض: يُحدَّد هل ضُغِط زر المتابعة.
     bool Pressed()
     {
         var k = Keyboard.current;
@@ -327,21 +356,26 @@ public class IntroCutscene : MonoBehaviour
                || (m != null && m.leftButton.wasPressedThisFrame);
     }
 
+    // الغرض: يُنتقَل للمرحلة الأولى.
     IEnumerator Leave()
     {
         if (leaving) yield break;
         leaving = true;
         for (float t = 0f; t < 1f; t += Time.deltaTime / 1f) { fade.color = new Color(0, 0, 0, t); yield return null; }
         fade.color = Color.black;
+        if (playLevelNumber > 0)
+            for (int i = 0; i < LevelData.Levels.Length; i++)
+                if (LevelData.Levels[i].number == playLevelNumber) { LevelData.Play(i); yield break; }
         SceneManager.LoadScene(nextScene);
     }
 
+    // الغرض: تُحذَف الصورة المؤقتة.
     void OnDestroy()
     {
-        foreach (var p in pics) if (p != null) p.Release();
+        if (pics != null) foreach (var p in pics) if (p != null) p.Release();
     }
 
-    // ---------- الواجهة: صفحة الكتاب (صورة بإطار + ورقة الكلام) ----------
+    // الغرض: تُبنى الصفحة والإطار والخلفية.
     void BuildUI()
     {
         font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
@@ -355,14 +389,12 @@ public class IntroCutscene : MonoBehaviour
         sc.matchWidthOrHeight = 0.5f;
         var root = g.GetComponent<RectTransform>();
 
-        // خلفية زرقا فيها توليب وأكل، تتحرك شوي شوي
         bgImg = new GameObject("Background", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
         bgImg.rectTransform.SetParent(root, false);
         bgImg.rectTransform.anchorMin = Vector2.zero; bgImg.rectTransform.anchorMax = Vector2.one;
         bgImg.rectTransform.sizeDelta = Vector2.zero;
         bgImg.texture = SkyGradient();
         bgImg.raycastTarget = false;
-        // دواير ضوء ناعمة تطفو (بوكيه) بألوان فاتحة
         var soft = SoftCircle();
         Color[] cols = { new Color(1f, 0.75f, 0.82f, 0.13f), new Color(1f, 0.9f, 0.6f, 0.12f), new Color(0.7f, 0.92f, 0.8f, 0.12f), new Color(1f, 1f, 1f, 0.14f) };
         var rnd = new System.Random(4);
@@ -386,7 +418,6 @@ public class IntroCutscene : MonoBehaviour
         titleText = Label(titleBox, "", 26, new Color(0.85f, 0.35f, 0.5f), TextAnchor.MiddleCenter);
         titleText.fontStyle = FontStyle.Bold;
 
-        // الصفحة
         page = new GameObject("Page", typeof(RectTransform), typeof(CanvasGroup)).GetComponent<RectTransform>();
         page.SetParent(root, false);
         page.sizeDelta = new Vector2(1320, 900);
@@ -394,7 +425,6 @@ public class IntroCutscene : MonoBehaviour
         pageGroup = page.GetComponent<CanvasGroup>();
         pageGroup.alpha = 0f;
 
-        // إطار أبيض مثل صورة مطبوعة، وظل
         var frame = Box(page, "Frame", new Vector2(1260, 720), new Color(0.99f, 0.97f, 0.93f), round);
         frame.anchoredPosition = new Vector2(0, 80);
         var sh = frame.gameObject.AddComponent<Shadow>();
@@ -403,13 +433,11 @@ public class IntroCutscene : MonoBehaviour
         picture = new GameObject("Picture", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
         picture.rectTransform.SetParent(frame, false);
         picture.rectTransform.sizeDelta = new Vector2(1212, 682);
-        picture.color = new Color(1f, 0.97f, 0.92f);   // دفا خفيف مثل الورق
-        // شريط لاصق فوق الصورة
+        picture.color = new Color(1f, 0.97f, 0.92f);
         var tape = Box(frame, "Tape", new Vector2(190, 46), new Color(1f, 0.92f, 0.65f, 0.85f), null);
         tape.anchoredPosition = new Vector2(0, 362);
         tape.localRotation = Quaternion.Euler(0f, 0f, -3f);
 
-        // ورقة الكلام تحت الصورة
         var note = Box(page, "Note", new Vector2(1100, 170), new Color(1f, 0.98f, 0.94f), round);
         note.anchoredPosition = new Vector2(0, -360);
         note.localRotation = Quaternion.Euler(0f, 0f, 0.6f);
@@ -440,12 +468,12 @@ public class IntroCutscene : MonoBehaviour
         UIFonts.Apply(g);
     }
 
-    // سما فاتحة فوق ولون خوخي دافي تحت
+    // الغرض: تُرسَم خلفية التدرّج.
     static Texture2D SkyGradient()
     {
         var tex = new Texture2D(4, 256, TextureFormat.RGBA32, false);
         tex.wrapMode = TextureWrapMode.Clamp;
-        Color top = new Color(0.36f, 0.48f, 0.6f), mid = new Color(0.5f, 0.55f, 0.66f), bottom = new Color(0.62f, 0.52f, 0.52f);   // ألوان هادية ما تعمي
+        Color top = new Color(0.36f, 0.48f, 0.6f), mid = new Color(0.5f, 0.55f, 0.66f), bottom = new Color(0.62f, 0.52f, 0.52f);
         for (int y = 0; y < 256; y++)
         {
             float k = y / 255f;
@@ -456,6 +484,7 @@ public class IntroCutscene : MonoBehaviour
         return tex;
     }
 
+    // الغرض: تُرسَم دائرة ضوء ناعمة.
     static Sprite SoftCircle()
     {
         int n = 128;
@@ -471,6 +500,7 @@ public class IntroCutscene : MonoBehaviour
         return Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f));
     }
 
+    // الغرض: يُصنَع مربع ملوّن.
     RectTransform Box(RectTransform parent, string name, Vector2 size, Color c, Sprite s)
     {
         var rt = new GameObject(name, typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
@@ -483,6 +513,7 @@ public class IntroCutscene : MonoBehaviour
         return rt;
     }
 
+    // الغرض: يُصنَع نص.
     Text Label(RectTransform parent, string text, int size, Color c, TextAnchor align)
     {
         var go = new GameObject("Text", typeof(RectTransform), typeof(Text));

@@ -1,26 +1,30 @@
 using UnityEngine;
 
-// ==========================================================
-// PlateStack: كومة الصحون، تعطيك صحن نظيف كل ما ضغطتي E
-// ولو جيتي بمكوّن جاهز يتحط في صحن جديد على طول
-// ==========================================================
+// الغرض من الملف: تُؤخَذ منها الصحون الفارغة.
+
+// الغرض: تُمثَّل كومة الصحون.
 public class PlateStack : Station
 {
-    public GameObject plateModel;     // مجسم الصحن (من Food Kit)
+    public GameObject plateModel;
     public Material plateMaterial;
 
+    // الغرض: يُسمَح بالأخذ دائماً.
     public override bool CanTake(ChefController chef) { return true; }
 
+    // الغرض: يُعطى صحن جديد.
     public override KitchenItem Take(ChefController chef)
     {
         if (item != null) return base.Take(chef);
         return MakePlate();
     }
 
+    // الغرض: يُسمَح بإرجاع الصحن فقط.
     public override bool CanPut(KitchenItem i) { return item == null && i is Plate; }
 
+    // الغرض: تُرجَع رسالة الخطأ.
     public override string RejectReason(KitchenItem i) { return item != null ? "There's a plate here already" : "You can't put that here"; }
 
+    // الغرض: يُوضَع المكوّن الذي في اليد في صحن جديد.
     public override bool TryCombine(ChefController chef)
     {
         if (item != null) return base.TryCombine(chef);
@@ -34,6 +38,7 @@ public class PlateStack : Station
         return true;
     }
 
+    // الغرض: يُصنَع صحن جديد.
     public Plate MakePlate()
     {
         var go = new GameObject("Plate");

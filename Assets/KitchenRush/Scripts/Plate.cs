@@ -1,15 +1,17 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// ==========================================================
-// Plate: الصحن، تنحط فيه المكونات الجاهزة وبعدين يتسلم
-// ==========================================================
+// الغرض من الملف: تُجمَع مكوّنات الطبق في الصحن قبل تسليمه.
+
+// الغرض: يُمثَّل الصحن.
 public class Plate : KitchenItem
 {
     public List<KitchenItem> contents = new List<KitchenItem>();
 
+    // الغرض: يُمنَع وضع الصحن داخل صحن آخر.
     public override bool Ready { get { return false; } }
 
+    // الغرض: يُضاف المكوّن إذا كان جاهزاً، وإلا يُرجَع السبب.
     public bool TryAdd(KitchenItem i, out string why)
     {
         why = null;
@@ -21,16 +23,6 @@ public class Plate : KitchenItem
             else why = "Drinks don't go on a plate! Serve it as it is";
             return false;
         }
-        if (!i.Ready)
-        {
-            if (i.burnt) why = "It's burnt! Throw it away";
-            else if (i.Choppable && !i.chopped) why = "Chop it first!";
-            else if (i.Brewable && !i.chopped) why = i.ingredient == Ingredient.Matcha ? "Whisk the matcha first!" : "Brew the coffee first!";
-            else why = "Cook it first!";
-            return false;
-        }
-        foreach (var c in contents)
-            if (c.ingredient == i.ingredient) { why = "Already on the plate"; return false; }
 
         contents.Add(i);
         i.transform.SetParent(transform, true);
@@ -41,8 +33,9 @@ public class Plate : KitchenItem
         return true;
     }
 
-    // لما الصحن يكمّل طبق، نعرض مجسم الطبق الجاهز (برقر، سلطة، قهوة ...)
     GameObject dish;
+
+    // الغرض: يُعرَض شكل الطبق الجاهز عند اكتمال الوصفة.
     void ShowDish()
     {
         var om = OrderManager.Instance;
@@ -70,6 +63,7 @@ public class Plate : KitchenItem
         if (prefab.name.Contains("tea")) foreach (var r in rs) foreach (var m in r.materials) { if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", m.GetColor("_BaseColor") * new Color(0.75f, 1.15f, 0.6f)); }
     }
 
+    // الغرض: يُحدَّد ترتيب المكوّنات من الأسفل للأعلى.
     static int Order(Ingredient g)
     {
         switch (g)
@@ -83,7 +77,7 @@ public class Plate : KitchenItem
         }
     }
 
-    // يرتب المكونات فوق بعض (الخبز تحت، اللحم، الجبن، الخس، الطماطم)
+    // الغرض: تُرتَّب المكوّنات فوق بعضها.
     void Arrange()
     {
         contents.Sort((a, b) => Order(a.ingredient).CompareTo(Order(b.ingredient)));
@@ -100,6 +94,7 @@ public class Plate : KitchenItem
         }
     }
 
+    // الغرض: يُفرَّغ الصحن.
     public void Clear()
     {
         foreach (var c in contents) if (c != null) Destroy(c.gameObject);
@@ -107,9 +102,11 @@ public class Plate : KitchenItem
         if (dish != null) { Destroy(dish); dish = null; }
     }
 
+    // الغرض: يُتحقَّق من مطابقة الصحن للوصفة.
     public bool Matches(Recipe r)
     {
         if (r == null || r.parts == null || r.parts.Length != contents.Count) return false;
+        foreach (var c in contents) if (c == null || !c.Ready) return false;
         foreach (var p in r.parts)
         {
             bool found = false;

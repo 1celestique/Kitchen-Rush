@@ -3,11 +3,9 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
-// ==========================================================
-// OrderManager: الطلبات والنقاط والوقت والنجوم في المرحلة
-// حطيه على كائن واحد في المشهد (أداة البناء تحطه لحالها)
-// من الـ Inspector تحددين: وقت المرحلة، صبر الزبون، الأطباق، وحدود النجوم
-// ==========================================================
+// الغرض من الملف: تُدار المرحلة: الطلبات والوقت والنقاط والنجوم ونهاية المرحلة.
+
+// الغرض: تُمثَّل الوصفة (اسم ونقاط ومكوّنات).
 [System.Serializable]
 public class Recipe
 {
@@ -15,26 +13,33 @@ public class Recipe
     public int points;
     public Ingredient[] parts;
 
+    // الغرض: تُنشأ وصفة فارغة.
     public Recipe() { }
+
+    // الغرض: تُنشأ وصفة بمكوّناتها.
     public Recipe(string n, int p, params Ingredient[] i) { name = n; points = p; parts = i; }
 }
 
+// الغرض: يُمثَّل الطلب الواحد ووقت صبره.
 public class Order
 {
     public Recipe recipe;
     public float timeLeft;
     public float patience;
+    public bool hurry;
+    public string who;
 }
 
+// الغرض: يُمثَّل مدير المرحلة.
 public class OrderManager : MonoBehaviour
 {
     public static OrderManager Instance;
 
     [Header("المرحلة")]
     public string levelTitle = "LEVEL 1 · NINA'S KITCHEN";
-    public float levelTime = 180f;       // وقت المرحلة بالثواني
-    public float patience = 60f;         // صبر الزبون لكل طلب
-    public int maxOrders = 1;            // كم طلب يظهر بنفس الوقت
+    public float levelTime = 180f;
+    public float patience = 60f;
+    public int maxOrders = 1;
     public float firstOrderDelay = 2f;
     public float nextOrderDelay = 4f;
     public int[] starScores = { 60, 100, 140 };
@@ -69,13 +74,30 @@ public class OrderManager : MonoBehaviour
     public bool cheeseburger = false;
     public bool fries = false;
 
+    [Header("أطباق المرحلة بالاسم (تُعبّأ من LevelData)")]
+    public string[] recipeNames;
+
+    [Header("تحدي ساعة الذروة: الطلبات أسرع بضعف في آخر 60 ثانية")]
+    public bool rushHour;
+    bool rushStarted;
+
+    [Header("تحدي الزبون المستعجل: بعض الطلبات صبرها نص الوقت ونقاطها ضعف")]
+    public bool hurryGuests;
+    bool saidHurryGuest;
+
     [Header("وجبة الأم (المرحلة ١): طلب ورا طلب، وتخلص المرحلة لما تخلص الوجبة")]
     public bool mealMode = false;
-    public float[] starTimes = { 100f, 160f };   // تحت ١٠٠ ثانية ٣ نجوم، تحت ١٦٠ نجمتين، غير كذا نجمة
+    public float[] starTimes = { 100f, 160f };
     public string mealName;
     readonly List<Recipe> mealQueue = new List<Recipe>();
     public float elapsed;
     float endT;
+    [Tooltip("طلبات محددة بالترتيب (مراحل البيت): الوجبة تخلص لما يخلصون")]
+    public string[] fixedMeal;
+    public string[] mealWho;
+    public string mealDoneWho = "Mom";
+    public string mealDoneLine = "Everything was perfect, Nina! I'm so proud of you!";
+    int mealIndex;
 
     [Header("مجسمات الأطباق الجاهزة (Food Kit)")]
     public string[] dishNames;
@@ -103,11 +125,11 @@ public class OrderManager : MonoBehaviour
     public static readonly Recipe Coffee = new Recipe("COFFEE", 20, Ingredient.Coffee);
     public static readonly Recipe MatchaLatte = new Recipe("MATCHA LATTE", 30, Ingredient.Matcha, Ingredient.Milk);
     public static readonly Recipe Cornflakes = new Recipe("CORNFLAKES", 20, Ingredient.Cereal, Ingredient.Milk);
+    public static readonly Recipe BirthdayCake = new Recipe("BIRTHDAY CAKE", 80, Ingredient.Batter, Ingredient.Strawberry);
 
-    public static readonly Recipe[] All = { Salad, CheeseSalad, Sandwich, Burger, Cheeseburger, Fries, Coffee, MatchaLatte, Cornflakes };
+    public static readonly Recipe[] All = { Salad, CheeseSalad, Sandwich, Burger, Cheeseburger, Fries, Coffee, MatchaLatte, Cornflakes, BirthdayCake };
     public Recipe[] AllRecipes { get { return All; } }
 
-    // وجبات الأم: كل مرة تدخلين المرحلة تطلب وحدة غير
     static readonly string[] MealNames = { "Coffee & Cereal", "Matcha Night", "Fresh Greens", "Cozy Dinner" };
     static readonly Recipe[][] Meals =
     {
@@ -117,6 +139,7 @@ public class OrderManager : MonoBehaviour
         new[] { Sandwich, Salad, Coffee },
     };
 
+    // الغرض: يُرجَع موديل الطبق الجاهز.
     public GameObject DishModel(string recipeName)
     {
         if (dishNames == null || dishModels == null) return null;
@@ -127,12 +150,15 @@ public class OrderManager : MonoBehaviour
 
     public List<Recipe> Menu { get { return menu; } }
 
+    // الغرض: يُحفَظ المدير ليُوصَل إليه من أي مكان.
     void Awake()
     {
         Instance = this;
         Time.timeScale = 1f;
+        LevelData.Apply(this);
     }
 
+    // الغرض: تُجهَّز المرحلة والواجهة وبطاقة الفصل.
     void Start()
     {
         if (salad) menu.Add(Salad);
@@ -141,10 +167,22 @@ public class OrderManager : MonoBehaviour
         if (burger) menu.Add(Burger);
         if (cheeseburger) menu.Add(Cheeseburger);
         if (fries) menu.Add(Fries);
-        if (menu.Count == 0) menu.Add(Salad);
-        if (mealMode)
+        if (recipeNames != null && recipeNames.Length > 0)
         {
-            // نختار وجبة غير الأخيرة
+            menu.Clear();
+            foreach (var n in recipeNames)
+                foreach (var r in All) if (r.name == n && !menu.Contains(r)) menu.Add(r);
+        }
+        if (menu.Count == 0) menu.Add(Salad);
+        if (mealMode && fixedMeal != null && fixedMeal.Length > 0)
+        {
+            foreach (var n in fixedMeal)
+                foreach (var r in All) if (r.name == n) { mealQueue.Add(r); break; }
+            menu.Clear();
+            foreach (var r in mealQueue) if (!menu.Contains(r)) menu.Add(r);
+        }
+        else if (mealMode)
+        {
             int last = PlayerPrefs.GetInt("LastMeal", -1);
             int pick = Random.Range(0, Meals.Length);
             if (Meals.Length > 1 && pick == last) pick = (pick + 1) % Meals.Length;
@@ -173,10 +211,10 @@ public class OrderManager : MonoBehaviour
         }
     }
 
+    // الغرض: يُحدَّث الوقت والطلبات وتُقرَأ أزرار الإيقاف والوصفات.
     void Update()
     {
         var k = Keyboard.current;
-        // Esc: قائمة الإيقاف (أو يسكر كتاب الوصفات لو مفتوح)
         if (!ended && !KitchenHUD.CardOpen && k != null && k.escapeKey.wasPressedThisFrame)
         {
             if (KitchenHUD.BookOpen) KitchenHUD.ToggleBook(this);
@@ -188,22 +226,42 @@ public class OrderManager : MonoBehaviour
         if (KitchenHUD.BookOpen || KitchenHUD.CardOpen) return;
         if (ended)
         {
+            if (Time.frameCount - KitchenHUD.CardClosedFrame <= 2) return;
             if (k != null && k.rKey.wasPressedThisFrame) Retry();
             if (k != null && (k.enterKey.wasPressedThisFrame || k.nKey.wasPressedThisFrame)) Next();
             if (k != null && k.escapeKey.wasPressedThisFrame) GoToMenu();
             return;
         }
 
-        // الوقت والطلبات تبدأ بعد كلام البداية
         if (!introDone)
         {
             if (KitchenHUD.CaptionsBusy) return;
             introDone = true;
         }
 
+        if (Application.isEditor && k != null && k.f9Key.wasPressedThisFrame) DemoDirector.BeginLevel();
+        if (Application.isEditor && k != null && k.f6Key.wasPressedThisFrame && LevelData.HasNext) { LevelData.Play(LevelData.Current + 1); return; }
+
+        if (Application.isEditor && k != null && k.f7Key.wasPressedThisFrame)
+        {
+            score = starScores[starScores.Length - 1];
+            if (mealMode) { mealQueue.Clear(); orders.Clear(); elapsed = 0f; }
+            End();
+            return;
+        }
+
         float dt = Time.deltaTime;
         if (mealMode) { UpdateMeal(dt); return; }
         timeLeft -= dt;
+        if (rushHour && !rushStarted && timeLeft <= 60f)
+        {
+            rushStarted = true;
+            saidHurry = true;
+            spawnT = Mathf.Min(spawnT, 1f);
+            KitchenHUD.Flash("RUSH HOUR!  Orders come faster", new Color(1f, 0.75f, 0.3f));
+            KitchenAudio.Play("ding", 0.8f);
+            KitchenHUD.Caption(speaker, hurryLine, 1.8f);
+        }
         if (!saidHurry && timeLeft < 30f) { saidHurry = true; KitchenHUD.Caption(speaker, hurryLine, 1.8f); }
         if (timeLeft <= 0f) { timeLeft = 0f; End(); return; }
 
@@ -227,44 +285,59 @@ public class OrderManager : MonoBehaviour
             if (spawnT <= 0f)
             {
                 var r = menu[Random.Range(0, menu.Count)];
-                orders.Add(new Order { recipe = r, timeLeft = patience, patience = patience });
+                bool hurry = hurryGuests && Random.value < 0.3f;
+                float p = hurry ? patience * 0.5f : patience;
+                orders.Add(new Order { recipe = r, timeLeft = p, patience = p, hurry = hurry });
                 KitchenAudio.Play("ding", 0.5f);
-                spawnT = nextOrderDelay;
+                if (hurry)
+                {
+                    KitchenHUD.Flash("HURRY GUEST!  Double points", new Color(1f, 0.55f, 0.35f));
+                    if (!saidHurryGuest) { saidHurryGuest = true; KitchenHUD.Caption(speaker, "That guest is in a hurry... serve them first!", 1.8f); }
+                }
+                spawnT = rushStarted ? nextOrderDelay * 0.5f : nextOrderDelay;
             }
         }
     }
 
-    // وجبة الأم: طلب واحد بالمرة، بدون وقت ينتهي. تخلص المرحلة لما تخلص الوجبة
+    // الغرض: تُدار وجبة الأم في المرحلة الأولى.
     void UpdateMeal(float dt)
     {
         elapsed += dt;
-        timeLeft = elapsed;   // الساعة فوق تعد لقدام
-        if (orders.Count == 0)
+        timeLeft = elapsed;
+        if (orders.Count == 0 && mealQueue.Count == 0) { endT += dt; if (endT > 2.2f) End(); return; }
+        if (orders.Count < Mathf.Max(1, maxOrders) && mealQueue.Count > 0)
         {
-            if (mealQueue.Count == 0) { endT += dt; if (endT > 2.2f) End(); return; }
             spawnT -= dt;
             if (spawnT <= 0f)
             {
                 var r = mealQueue[0];
                 mealQueue.RemoveAt(0);
-                orders.Add(new Order { recipe = r, timeLeft = 1f, patience = 1f });
+                string w = mealWho != null && mealWho.Length > 0 ? mealWho[mealIndex % mealWho.Length] : null;
+                mealIndex++;
+                orders.Add(new Order { recipe = r, timeLeft = 1f, patience = 1f, who = w });
                 KitchenAudio.Play("ding", 0.5f);
                 spawnT = nextOrderDelay;
             }
         }
     }
 
+    // الغرض: يُنسَّق الاسم للعرض.
     static string Nice(string n)
     {
         n = n.ToLower();
         return char.ToUpper(n[0]) + n.Substring(1);
     }
 
+    // الغرض: يُرجَع عدد الأطباق المتبقية.
     public int MealLeft { get { return mealQueue.Count + orders.Count; } }
 
+    // الغرض: يُسلَّم الصحن.
     public bool Deliver(Plate p) { return Deliver(r => p.Matches(r)); }
+
+    // الغرض: يُسلَّم المشروب.
     public bool DeliverDrink(KitchenItem d) { return Deliver(r => d.MatchesDrink(r)); }
 
+    // الغرض: يُبحَث عن طلب مطابق وتُحسَب نقاطه.
     bool Deliver(System.Func<Recipe, bool> match)
     {
         if (ended) return false;
@@ -272,15 +345,15 @@ public class OrderManager : MonoBehaviour
         {
             if (!match(o.recipe)) continue;
             int bonus = Mathf.CeilToInt(maxSpeedBonus * Mathf.Clamp01(o.timeLeft / o.patience));
-            int gain = o.recipe.points + bonus;
+            int gain = o.recipe.points * (o.hurry ? 2 : 1) + bonus;
             score += gain;
             orders.Remove(o);
             KitchenHUD.Flash(o.recipe.name + "  +" + gain, new Color(0.6f, 1f, 0.5f));
             KitchenAudio.Play("serve");
             if (!saidFirst) { saidFirst = true; KitchenHUD.Caption(speaker, firstServeLine, 1.8f); }
             spawnT = Mathf.Min(spawnT, 2f);
-            if (mealMode && MealLeft > 0) KitchenHUD.Caption("Mom", Thanks[Random.Range(0, Thanks.Length)], 1.6f);
-            if (mealMode && MealLeft == 0) KitchenHUD.Caption("Mom", "Everything was perfect, Nina! I'm so proud of you!", 2.2f);
+            if (mealMode && MealLeft > 0) KitchenHUD.Caption(o.who != null ? o.who : "Mom", Thanks[Random.Range(0, Thanks.Length)], 1.6f);
+            if (mealMode && MealLeft == 0) KitchenHUD.Caption(mealDoneWho, mealDoneLine, 2.2f);
             return true;
         }
         return false;
@@ -288,6 +361,7 @@ public class OrderManager : MonoBehaviour
 
     static readonly string[] Thanks = { "Mmm, that's delicious!", "Just how I like it!", "Thank you, sweetie!" };
 
+    // الغرض: يُحسَب عدد النجوم.
     public int Stars
     {
         get
@@ -305,36 +379,90 @@ public class OrderManager : MonoBehaviour
         }
     }
 
+    // الغرض: تُنهى المرحلة وتُحفَظ النجوم وتُعرَض النتيجة.
     void End()
     {
         ended = true;
         orders.Clear();
-        string key = "Stars_" + SceneManager.GetActiveScene().name;
-        if (Stars > PlayerPrefs.GetInt(key, 0)) { PlayerPrefs.SetInt(key, Stars); PlayerPrefs.Save(); }
+        bool firstClear = LevelData.Current >= 0 && LevelData.IsChapterFinal && Stars > 0 && LevelData.Stars(LevelData.Current) == 0;
+        if (LevelData.Current >= 0 || LevelData.Online >= 0) LevelData.SaveStars(Stars);
+        if (firstClear)
+        {
+            int ch = LevelData.ChapterOf(LevelData.Levels[LevelData.Current].number);
+            PlayerPrefs.SetInt("NewChapter", ch + 1);
+            PlayerPrefs.Save();
+        }
+        else
+        {
+            string key = "Stars_" + SceneManager.GetActiveScene().name;
+            if (Stars > PlayerPrefs.GetInt(key, 0)) { PlayerPrefs.SetInt(key, Stars); PlayerPrefs.Save(); }
+        }
+        if (Stars > 0 && LevelData.Current >= 0 && LevelData.IsChapterFinal && LevelData.ChapterOf(LevelData.Levels[LevelData.Current].number) == 1 && Application.CanStreamedLevelBeLoaded("Birthday"))
+        {
+            // بعد الكيكة على طول: العائلة تنبسط شوي، وبعدها تبدأ قصة الجدة
+            KitchenAudio.Play("serve");
+            StartCoroutine(ToBirthday());
+            return;
+        }
         Time.timeScale = 0f;
         KitchenAudio.Play(Stars > 0 ? "serve" : "wrong");
         KitchenHUD.ShowResults(this);
+        if (LevelData.Current >= 0 && LevelData.IsChapterFinal && Stars > 0)
+        {
+            int ch = LevelData.ChapterOf(LevelData.Levels[LevelData.Current].number);
+            KitchenAudio.Play("serve");
+            KitchenHUD.ShowCard("CHAPTER " + ch + " COMPLETE", ChapterEndTitle[Mathf.Clamp(ch - 1, 0, 2)], ChapterEndText[Mathf.Clamp(ch - 1, 0, 2)]);
+            Time.timeScale = 0f;
+        }
     }
 
+    // الغرض: يُنتظَر شوي والعائلة مستانسة، ثم يُفتَح مشهد الجدة.
+    System.Collections.IEnumerator ToBirthday()
+    {
+        yield return new WaitForSecondsRealtime(4f);
+        Time.timeScale = 1f;
+        SceneManager.LoadScene("Birthday");
+    }
+
+    static readonly string[] ChapterEndTitle = { "Grandma's surprise!", "Best Street Food!", "One year of dreams!" };
+    static readonly string[] ChapterEndText =
+    {
+        "Nina's birthday was perfect.\nAfter the cake, Grandma gave Nina the keys\nto her old food truck: \"Your food should reach more people.\"",
+        "Nina's truck won Best Street Food at the city festival!\nWith the prize money, she rents a small place downtown...\nHer very own restaurant.",
+        "One year ago it was just Mom's kitchen.\nNow the restaurant is full every night.\nNina: \"I really did it. My dream came true.\"",
+    };
+
+    // الغرض: تُعاد المرحلة.
     public void Retry()
     {
+        if (LevelData.Online >= 0) { OnlineSession.BackToLobby(); return; }
         Time.timeScale = 1f;
         SceneManager.LoadScene(SceneManager.GetActiveScene().name);
     }
 
+    // الغرض: يُنتقَل للمرحلة التالية.
     public void Next()
     {
-        // المرحلة الجاية تنفتح بس لو جبتي نجمة وحدة على الأقل
+        if (LevelData.Online >= 0) { OnlineSession.BackToLobby(); return; }
         if (Stars == 0) { KitchenHUD.Flash("Get at least 1 star to unlock the next level", new Color(1f, 0.6f, 0.5f)); KitchenAudio.Play("wrong"); return; }
         Time.timeScale = 1f;
+        if (LevelData.Current >= 0)
+        {
+            if (LevelData.IsChapterFinal && LevelData.ChapterOf(LevelData.Levels[LevelData.Current].number) == 1 && Application.CanStreamedLevelBeLoaded("Birthday"))
+            { SceneManager.LoadScene("Birthday"); return; }
+            if (LevelData.HasNext) LevelData.Play(LevelData.Current + 1);
+            else GoToMenu();
+            return;
+        }
         int i = SceneManager.GetActiveScene().buildIndex + 1;
         if (i > 0 && i < SceneManager.sceneCountInBuildSettings) SceneManager.LoadScene(i);
         else GoToMenu();
     }
 
-    // يرجع للقائمة الرئيسية (أول مشهد في Build Settings)
+    // الغرض: يُرجَع للقائمة الرئيسية.
     public void GoToMenu()
     {
+        if (LevelData.Online >= 0) { OnlineSession.BackToLobby(); return; }
         Time.timeScale = 1f;
         if (SceneManager.sceneCountInBuildSettings > 0 && SceneManager.GetActiveScene().buildIndex != 0) SceneManager.LoadScene(0);
         else Retry();

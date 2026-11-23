@@ -1,27 +1,28 @@
 using UnityEngine;
 
-// ==========================================================
-// KitchenItem: أي شي ينشال باليد (خس، طماطم، لحم ...)
-// ItemFactory: يسوي المكوّن لما تاخذينه من الصندوق
-// ==========================================================
-public enum Ingredient { Lettuce, Tomato, Meat, Bun, Potato, Cheese, Coffee, Matcha, Milk, Cereal }
+// الغرض من الملف: تُمثَّل المكوّنات والمشروبات التي تُحمَل باليد، وتُصنَع من خلال ItemFactory.
 
+// الغرض: تُحدَّد أنواع المكوّنات.
+public enum Ingredient { Lettuce, Tomato, Meat, Bun, Potato, Cheese, Coffee, Matcha, Milk, Cereal, Flour, Egg, Batter, Strawberry }
+
+// الغرض: يُمثَّل المكوّن وحالته (مقطّع، مطبوخ، محروق، فيه حليب).
 public class KitchenItem : MonoBehaviour
 {
     public Ingredient ingredient;
     public bool chopped;
     public bool cooked;
     public bool burnt;
-    public GameObject processedPrefab;   // شكله بعد التقطيع/التحضير/الطبخ (من Food Kit)
-    public bool milk;                    // انحط فيه حليب (ماتشا لاتيه / كورن فليكس)
+    public GameObject processedPrefab;
+    public bool milk;
+    public bool water;
 
-    // المشروبات والكورن فليكس ما تنحط في صحن، تتسلم على طول
+    // الغرض: يُحدَّد هل هو مشروب لا يُوضَع في صحن.
     public bool IsDrink { get { return ingredient == Ingredient.Coffee || ingredient == Ingredient.Matcha || ingredient == Ingredient.Milk || ingredient == Ingredient.Cereal; } }
 
-    // يقبل حليب؟ (ماتشا بعد ما تنخفق، أو الكورن فليكس)
+    // الغرض: يُحدَّد هل يُضاف إليه الحليب.
     public bool CanTakeMilk { get { return !milk && ((ingredient == Ingredient.Matcha && chopped) || ingredient == Ingredient.Cereal); } }
 
-    // جاهز يتسلم بدون صحن
+    // الغرض: يُحدَّد هل يُسلَّم بدون صحن.
     public bool Servable
     {
         get
@@ -33,15 +34,16 @@ public class KitchenItem : MonoBehaviour
         }
     }
 
+    // الغرض: يُضاف الحليب ويُغيَّر الشكل أو اللون.
     public void AddMilk()
     {
         if (!CanTakeMilk) return;
         milk = true;
         if (ingredient == Ingredient.Cereal) SwapModel(processedPrefab, 0.36f);
-        else if (ingredient == Ingredient.Matcha) Tint(new Color(0.85f, 1f, 0.72f));   // أفتح: لاتيه
+        else if (ingredient == Ingredient.Matcha) Tint(new Color(0.85f, 1f, 0.72f));
     }
 
-    // يطابق طلب؟ (المشروب نفسه + الحليب لو فيه)
+    // الغرض: يُتحقَّق من مطابقة المشروب للوصفة.
     public bool MatchesDrink(Recipe r)
     {
         if (r == null || r.parts == null || !Servable) return false;
@@ -52,15 +54,16 @@ public class KitchenItem : MonoBehaviour
         return true;
     }
 
-    // تنحضر بالمكينة (Space): قهوة وماتشا
+    // الغرض: يُحدَّد هل يُحضَّر بالمكينة.
     public bool Brewable { get { return ingredient == Ingredient.Coffee || ingredient == Ingredient.Matcha; } }
 
+    // الغرض: يُحدَّد هل يُقطَّع.
     public bool Choppable
     {
-        get { return ingredient == Ingredient.Lettuce || ingredient == Ingredient.Tomato || ingredient == Ingredient.Potato || ingredient == Ingredient.Cheese; }
+        get { return ingredient == Ingredient.Lettuce || ingredient == Ingredient.Tomato || ingredient == Ingredient.Potato || ingredient == Ingredient.Cheese || ingredient == Ingredient.Strawberry; }
     }
 
-    // جاهز ينحط في الصحن؟
+    // الغرض: يُحدَّد هل هو جاهز للوضع في الصحن.
     public virtual bool Ready
     {
         get
@@ -73,11 +76,14 @@ public class KitchenItem : MonoBehaviour
                 case Ingredient.Milk: return true;
                 case Ingredient.Cereal: return true;
                 case Ingredient.Potato: return chopped && cooked;
+                case Ingredient.Batter: return cooked;
+                case Ingredient.Flour: case Ingredient.Egg: return false;
                 default: return chopped;
             }
         }
     }
 
+    // الغرض: يُحسَب حجم الشكل كاملاً.
     public bool GetBounds(out Bounds b)
     {
         b = new Bounds(transform.position, Vector3.zero);
@@ -88,7 +94,7 @@ public class KitchenItem : MonoBehaviour
         return true;
     }
 
-    // يحطه بحيث قاعدته على النقطة
+    // الغرض: يُوضَع الشكل بحيث تكون قاعدته على النقطة.
     public void PlaceOn(Vector3 top)
     {
         transform.position = top;
@@ -96,8 +102,9 @@ public class KitchenItem : MonoBehaviour
         if (GetBounds(out b)) transform.position += Vector3.up * (top.y - b.min.y);
     }
 
-    // يغير لونه (اللحم لما يستوي أو يحترق). الألوان الأصلية تنحفظ أول مرة
     System.Collections.Generic.Dictionary<Material, Color> baseCols;
+
+    // الغرض: يُغيَّر لون الشكل.
     public void Tint(Color mul)
     {
         if (baseCols == null) baseCols = new System.Collections.Generic.Dictionary<Material, Color>();
@@ -114,8 +121,7 @@ public class KitchenItem : MonoBehaviour
         }
     }
 
-    // يتقطع: الشكل يصير ثلاث قطع صغيرة
-    // يبدل الشكل بمجسم ثاني بنفس الحجم تقريباً
+    // الغرض: يُستبدَل الموديل بموديل آخر بنفس الحجم.
     public bool SwapModel(GameObject prefab, float size = 0.36f)
     {
         if (prefab == null || transform.childCount == 0) return false;
@@ -143,11 +149,11 @@ public class KitchenItem : MonoBehaviour
         return true;
     }
 
+    // الغرض: يُقطَّع أو يُحضَّر المكوّن ويُغيَّر شكله.
     public void SetChopped()
     {
         if (chopped) return;
         chopped = true;
-        // لو عندنا شكل جاهز (طماطم مقطعة، جبن مقطع، قهوة، ماتشا) نستخدمه
         if (processedPrefab != null && SwapModel(processedPrefab))
         {
             if (ingredient == Ingredient.Matcha) Tint(new Color(0.6f, 1f, 0.45f));
@@ -169,9 +175,10 @@ public class KitchenItem : MonoBehaviour
     }
 }
 
+// الغرض: تُصنَع المكوّنات الجديدة.
 public static class ItemFactory
 {
-    // prefab: مجسم الأكل من Food Kit (لو موجود)، وإذا مو موجود يسوي شكل بسيط
+    // الغرض: يُصنَع مكوّن جديد من الموديل أو من شكل بسيط.
     public static KitchenItem Create(Ingredient ing, Material mat, GameObject prefab = null, GameObject processed = null)
     {
         var go = new GameObject("Item_" + ing);
@@ -196,6 +203,10 @@ public static class ItemFactory
                 case Ingredient.Matcha:  shape = PrimitiveType.Cylinder; size = new Vector3(0.22f, 0.12f, 0.22f); break;
                 case Ingredient.Milk:    shape = PrimitiveType.Cube;     size = new Vector3(0.18f, 0.32f, 0.18f); break;
                 case Ingredient.Cereal:  shape = PrimitiveType.Cube;     size = new Vector3(0.26f, 0.34f, 0.1f); break;
+                case Ingredient.Flour:   shape = PrimitiveType.Cube;     size = new Vector3(0.26f, 0.32f, 0.18f); break;
+                case Ingredient.Egg:     shape = PrimitiveType.Sphere;   size = new Vector3(0.15f, 0.2f, 0.15f); break;
+                case Ingredient.Batter:  shape = PrimitiveType.Cylinder; size = new Vector3(0.32f, 0.08f, 0.32f); break;
+                case Ingredient.Strawberry: shape = PrimitiveType.Sphere; size = new Vector3(0.2f, 0.24f, 0.2f); break;
             }
             model = GameObject.CreatePrimitive(shape);
             model.transform.localScale = size;
