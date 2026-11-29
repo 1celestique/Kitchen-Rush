@@ -328,6 +328,51 @@ public class MenuFun : MonoBehaviour
         Debug.Log("Saved poster to " + dir);
     }
 
+    // الغرض: صورة بورتريه لنينا من قريب بخلفية شفافة (للأيقونة).
+    IEnumerator Portrait()
+    {
+        string dir = "C:/Users/nin27/Downloads/Blue Orbit Art";
+        System.IO.Directory.CreateDirectory(dir);
+        var stage = new GameObject("PortraitStage").transform;
+        stage.position = new Vector3(0f, -800f, 0f);
+        stage.rotation = Quaternion.Euler(0f, 160f, 0f);
+        var model = Nina3D.Attach(stage, null, 1.6f);
+        var lg = new GameObject("PortraitKey").AddComponent<Light>();
+        lg.type = LightType.Directional; lg.intensity = 1.2f; lg.color = new Color(1f, 0.96f, 0.92f);
+        lg.transform.rotation = Quaternion.Euler(25f, 35f, 0f);
+        var cg = new GameObject("PortraitCam");
+        var c = cg.AddComponent<Camera>();
+        c.clearFlags = CameraClearFlags.SolidColor;
+        c.backgroundColor = new Color(0f, 0f, 0f, 0f);
+        c.nearClipPlane = 0.05f; c.farClipPlane = 20f;
+        var rt = new RenderTexture(2048, 2048, 24, RenderTextureFormat.ARGB32) { antiAliasing = 8 };
+        c.targetTexture = rt;
+        string[] names = { "portrait_bust", "portrait_body" };
+        float[] fov = { 17f, 34f };
+        float[] aimY = { 1.28f, 0.82f };
+        yield return new WaitForSecondsRealtime(1f);
+        for (int k = 0; k < 2; k++)
+        {
+            cg.transform.position = stage.position + new Vector3(0f, aimY[k] + 0.08f, -3f);
+            cg.transform.LookAt(stage.position + Vector3.up * aimY[k]);
+            c.fieldOfView = fov[k];
+            yield return new WaitForEndOfFrame();
+            c.Render();
+            var prev = RenderTexture.active;
+            RenderTexture.active = rt;
+            var tex = new Texture2D(2048, 2048, TextureFormat.RGBA32, false);
+            tex.ReadPixels(new Rect(0, 0, 2048, 2048), 0, 0);
+            tex.Apply();
+            RenderTexture.active = prev;
+            System.IO.File.WriteAllBytes(dir + "/" + names[k] + ".png", tex.EncodeToPNG());
+            Destroy(tex);
+        }
+        c.targetTexture = null;
+        rt.Release();
+        Destroy(cg); Destroy(lg.gameObject); Destroy(stage.gameObject);
+        Debug.Log("Saved portraits to " + dir);
+    }
+
     IEnumerator Shot(bool noUI)
     {
         string dir = "C:/Users/nin27/Downloads/Blue Orbit Art";
@@ -412,6 +457,7 @@ public class MenuFun : MonoBehaviour
         var kbd = Keyboard.current;
         if (kbd != null && (kbd.f12Key.wasPressedThisFrame || kbd.f11Key.wasPressedThisFrame)) StartCoroutine(Shot(kbd.f11Key.wasPressedThisFrame));
         if (kbd != null && kbd.f10Key.wasPressedThisFrame && !poster) StartCoroutine(Poster());
+        if (kbd != null && kbd.f6Key.wasPressedThisFrame) StartCoroutine(Portrait());
 #endif
         // الأكل يلف حول نفسه شوي
         foreach (var sp in spinners) if (sp != null) sp.Rotate(0f, 35f * Time.unscaledDeltaTime, 0f, Space.Self);
