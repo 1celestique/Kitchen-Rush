@@ -299,6 +299,22 @@ public class MenuFun : MonoBehaviour
         ninaBase = holder.position;
     }
 
+#if UNITY_EDITOR
+    IEnumerator Shot(bool noUI)
+    {
+        string dir = "C:/Users/nin27/Downloads/Blue Orbit Art";
+        System.IO.Directory.CreateDirectory(dir);
+        var canvas = FindAnyObjectByType<Canvas>();
+        if (noUI && canvas != null) canvas.enabled = false;
+        yield return new WaitForEndOfFrame();
+        ScreenCapture.CaptureScreenshot(dir + (noUI ? "/menu_clean.png" : "/menu.png"), 4);
+        yield return null;
+        yield return null;
+        if (canvas != null) canvas.enabled = true;
+        Debug.Log("Saved menu picture to " + dir);
+    }
+#endif
+
     // الغرض: نبدل الشخصية اللي فوق الكوكب (نينا أو طباخة الأونلاين اللي اخترتها).
     void SwapLook(int lk)
     {
@@ -362,6 +378,11 @@ public class MenuFun : MonoBehaviour
 
         AddBounceToButtons();
         Relayout();
+#if UNITY_EDITOR
+        // للمحرر بس: F12 صورة للقائمة كاملة، F11 صورة بدون الأزرار (للأيقونة والغلاف)
+        var kbd = Keyboard.current;
+        if (kbd != null && (kbd.f12Key.wasPressedThisFrame || kbd.f11Key.wasPressedThisFrame)) StartCoroutine(Shot(kbd.f11Key.wasPressedThisFrame));
+#endif
         // الأكل يلف حول نفسه شوي
         foreach (var sp in spinners) if (sp != null) sp.Rotate(0f, 35f * Time.unscaledDeltaTime, 0f, Space.Self);
         // بالأونلاين: الشخصية اللي اخترتها هي اللي تطلع فوق الكوكب

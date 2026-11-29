@@ -1,5 +1,5 @@
 #if UNITY_EDITOR
-// build v70
+// build v71
 using System.IO;
 using System.Linq;
 using UnityEditor;
@@ -48,6 +48,30 @@ static class NetTestBuild
             string exe = "C:/Users/nin27/Downloads/BlueOrbitKitchen_Final/BlueOrbitKitchen.exe";
             var report = BuildPipeline.BuildPlayer(scenes, exe, BuildTarget.StandaloneWindows64, BuildOptions.None);
             Debug.Log("Release build: " + report.summary.result + " (" + report.summary.totalTime + ")");
+        };
+    }
+
+    const string FinalFlag = "Assets/KitchenRush/finalbuild.txt";
+    const string IconPath = "Assets/KitchenRush/Branding/BlueOrbit_Icon.png";
+
+    // الغرض: لو فيه ملف finalbuild.txt: اسم اللعبة "Blue Orbit" وأيقونتها، وتنبني النسخة النهائية بمجلد Blue Orbit.
+    [InitializeOnLoadMethod]
+    static void WatchFinal()
+    {
+        EditorApplication.delayCall += () =>
+        {
+            if (!File.Exists(FinalFlag) || EditorApplication.isPlayingOrWillChangePlaymode) return;
+            AssetDatabase.DeleteAsset(FinalFlag);
+            File.Delete(FinalFlag);
+            PlayerSettings.productName = "Blue Orbit";
+            AssetDatabase.ImportAsset(IconPath);
+            var icon = AssetDatabase.LoadAssetAtPath<Texture2D>(IconPath);
+            if (icon != null) PlayerSettings.SetIcons(UnityEditor.Build.NamedBuildTarget.Unknown, new[] { icon }, IconKind.Any);
+            AssetDatabase.SaveAssets();
+            var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
+            string exe = "C:/Users/nin27/Downloads/Blue Orbit/Blue Orbit.exe";
+            var report = BuildPipeline.BuildPlayer(scenes, exe, BuildTarget.StandaloneWindows64, BuildOptions.None);
+            Debug.Log("Blue Orbit final build: " + report.summary.result + " (" + report.summary.totalTime + ")" + (icon == null ? " - icon not found" : ""));
         };
     }
 
