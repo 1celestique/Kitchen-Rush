@@ -18,7 +18,7 @@ public class MainMenu : MonoBehaviour
 
     Font font;
     Sprite round, circle, star, fadeSprite;
-    RectTransform root, title, playBtn;
+    RectTransform root, title, playBtn, quitBtn;
     Text skinText;
     Image[] skinDots;
     ChefSkin skin;
@@ -202,6 +202,7 @@ public class MainMenu : MonoBehaviour
         }
         if (startScreen != null) { UpdateStart(); return; }
         UpdateTheme();
+        QuitFallback();
         var k = Keyboard.current;
         if (k != null)
         {
@@ -287,13 +288,32 @@ public class MainMenu : MonoBehaviour
             }
     }
 
+    // الغرض: زر QUIT يشتغل حتى لو شي مخفي فوقه ماسك الضغطة.
+    void QuitFallback()
+    {
+        var m = Mouse.current;
+        if (m == null || modal != null || quitBtn == null || !m.leftButton.wasReleasedThisFrame) return;
+        var canvas = quitBtn.GetComponentInParent<Canvas>();
+        var cam = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+        var pos = m.position.ReadValue();
+        if (!RectTransformUtility.RectangleContainsScreenPoint(quitBtn, pos, cam)) return;
+        if (EventSystem.current != null)
+        {
+            var hits = new System.Collections.Generic.List<RaycastResult>();
+            EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = pos }, hits);
+            Debug.Log("QUIT area clicked, top UI hit: " + (hits.Count > 0 ? hits[0].gameObject.name + " / " + hits[0].gameObject.transform.parent?.name : "none"));
+        }
+        Quit();
+    }
+
     // الغرض: تُغلَق اللعبة.
     void Quit()
     {
+        Debug.Log("Quit pressed");
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.isPlaying = false;
 #else
-        Application.Quit();
+        OnlineSession.QuitGame();
 #endif
     }
 
@@ -393,6 +413,7 @@ public class MainMenu : MonoBehaviour
             b.pivot = new Vector2(1f, 1f);
             b.anchoredPosition = new Vector2(rx, -36);
             if (!q) b.GetChild(0).GetComponent<Text>().color = Ink;
+            else quitBtn = b;
             rx -= widths[i] + 12;
         }
 

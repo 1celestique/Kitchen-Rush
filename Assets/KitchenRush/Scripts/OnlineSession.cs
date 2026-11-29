@@ -134,6 +134,21 @@ public class OnlineSession : MonoBehaviour
         if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening) NetworkManager.Singleton.Shutdown();
     }
 
+    // الغرض: تقفل اللعبة حتى لو الاتصال أونلاين معلّق (Application.Quit أحيانا ما يقفل وهي متصلة).
+    public static void QuitGame()
+    {
+        PlayerPrefs.Save();
+        try { if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening) NetworkManager.Singleton.Shutdown(); } catch { }
+        var t = new System.Threading.Thread(() =>
+        {
+            System.Threading.Thread.Sleep(1500);
+            System.Diagnostics.Process.GetCurrentProcess().Kill();
+        });
+        t.IsBackground = true;
+        t.Start();
+        Application.Quit();
+    }
+
     // الغرض: صاحبة الغرفة تبدأ اللعب، والكل ينقل لنفس المطبخ. يرجع نص لو ما قدر يبدأ.
     public static string StartGame()
     {

@@ -392,7 +392,10 @@ public class MenuFun : MonoBehaviour
     void SwapLook(int lk)
     {
         shownLook = lk;
-        foreach (Transform c in nina) Destroy(c.gameObject);
+        // نفصل القديم قبل ما نمسحه: المسح يصير آخر الفريم، ولو بقى تحت الكوكب السكن الجديد يحسبه موجود وما يطلع
+        var kids = new System.Collections.Generic.List<Transform>();
+        foreach (Transform c in nina) kids.Add(c);
+        foreach (var c in kids) { c.SetParent(null, false); Destroy(c.gameObject); }
         string id = lk > 0 && lk < Skin3D.OnlineIds.Length ? Skin3D.OnlineIds[lk] : "";
         if (!string.IsNullOrEmpty(id) && Skin3D.Prefab(id) != null)
         {

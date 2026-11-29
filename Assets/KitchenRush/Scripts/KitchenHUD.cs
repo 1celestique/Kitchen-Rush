@@ -631,7 +631,7 @@ public class KitchenHUD : MonoBehaviour
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.isPlaying = false;
 #else
-        Application.Quit();
+        OnlineSession.QuitGame();
 #endif
     }
 
