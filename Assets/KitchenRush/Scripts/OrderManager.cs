@@ -28,6 +28,12 @@ public class Order
     public float patience;
     public bool hurry;
     public string who;
+    public int id;
+    // الطلب يبدأ (تطلع تذكرته ويمشي وقته) لما يوصل الزبون للشباك
+    public bool arrived = true;
+    public float waitT;
+    // انعطى طبق غلط وزعل
+    public bool angry;
 }
 
 // الغرض: يُمثَّل مدير المرحلة.
@@ -103,6 +109,21 @@ public class OrderManager : MonoBehaviour
     public string[] dishNames;
     public GameObject[] dishModels;
 
+    [Header("الطبق الغلط: ينقبل بس الزبون يزعل وتنقص النقاط")]
+    public int wrongPenalty = 15;
+    public float wrongMealPenalty = 15f;
+    public int mistakes;
+    int nextId = 1;
+    CustomerQueue queue;
+    readonly HashSet<int> servedIds = new HashSet<int>();
+    string lastOrdersSync = "";
+    static readonly string[] AngryLines = { "This is NOT what I ordered!", "Hey! That's the wrong dish!", "Ugh... I wanted something else!" };
+    static readonly string[] ScoldLines = { "Nina, that's not what I asked for!", "Hmm... that's the wrong dish, sweetie.", "Wrong one! Try again, Nina." };
+
+    bool HasGuests { get { return queue != null && queue.customers != null && queue.customers.Length > 0; } }
+    bool TeamClient { get { return !mealMode && NetPlayer.TeamActive && !NetPlayer.IsHostPlayer; } }
+    bool TeamHost { get { return !mealMode && NetPlayer.TeamActive && NetPlayer.IsHostPlayer; } }
+
     [Header("النقاط")]
     public int missedPenalty = 10;
     public int maxSpeedBonus = 10;
@@ -123,11 +144,12 @@ public class OrderManager : MonoBehaviour
     public static readonly Recipe CheeseSalad = new Recipe("CHEESE SALAD", 30, Ingredient.Lettuce, Ingredient.Tomato, Ingredient.Cheese);
     public static readonly Recipe Sandwich = new Recipe("SANDWICH", 30, Ingredient.Bun, Ingredient.Cheese, Ingredient.Tomato);
     public static readonly Recipe Coffee = new Recipe("COFFEE", 20, Ingredient.Coffee);
+    public static readonly Recipe CafeLatte = new Recipe("CAFE LATTE", 35, Ingredient.Coffee, Ingredient.Milk);
     public static readonly Recipe MatchaLatte = new Recipe("MATCHA LATTE", 30, Ingredient.Matcha, Ingredient.Milk);
     public static readonly Recipe Cornflakes = new Recipe("CORNFLAKES", 20, Ingredient.Cereal, Ingredient.Milk);
     public static readonly Recipe BirthdayCake = new Recipe("BIRTHDAY CAKE", 80, Ingredient.Batter, Ingredient.Strawberry);
 
-    public static readonly Recipe[] All = { Salad, CheeseSalad, Sandwich, Burger, Cheeseburger, Fries, Coffee, MatchaLatte, Cornflakes, BirthdayCake };
+    public static readonly Recipe[] All = { Salad, CheeseSalad, Sandwich, Burger, Cheeseburger, Fries, Coffee, MatchaLatte, Cornflakes, BirthdayCake, CafeLatte };
     public Recipe[] AllRecipes { get { return All; } }
 
     static readonly string[] MealNames = { "Coffee & Cereal", "Matcha Night", "Fresh Greens", "Cozy Dinner" };
@@ -142,6 +164,7 @@ public class OrderManager : MonoBehaviour
     // الغرض: يُرجَع موديل الطبق الجاهز.
     public GameObject DishModel(string recipeName)
     {
+        if (recipeName == "CAFE LATTE") recipeName = "COFFEE";
         if (dishNames == null || dishModels == null) return null;
         for (int i = 0; i < dishNames.Length && i < dishModels.Length; i++)
             if (dishNames[i] == recipeName) return dishModels[i];
@@ -201,6 +224,7 @@ public class OrderManager : MonoBehaviour
         }
         timeLeft = levelTime;
         spawnT = firstOrderDelay;
+        queue = FindAnyObjectByType<CustomerQueue>();
         KitchenHUD.Ensure(this);
         KitchenAudio.Music("music");
         if (showChapter) KitchenHUD.ShowCard(chapterLabel, chapterTitle, chapterText);
@@ -214,6 +238,8 @@ public class OrderManager : MonoBehaviour
     // الغرض: يُحدَّث الوقت والطلبات وتُقرَأ أزرار الإيقاف والوصفات.
     void Update()
     {
+        // أونلاين: النقاط والوقت مشتركين للفريق كله
+        if (NetPlayer.TeamActive && !mealMode && SyncTeam()) return;
         var k = Keyboard.current;
         if (!ended && !KitchenHUD.CardOpen && k != null && k.escapeKey.wasPressedThisFrame)
         {
@@ -237,9 +263,17 @@ public class OrderManager : MonoBehaviour
         {
             if (KitchenHUD.CaptionsBusy) return;
             introDone = true;
+            if (NetPlayer.TeamActive) KitchenHUD.Flash("TEAM MODE  ·  shared orders, shared score!", new Color(0.55f, 0.85f, 1f));
         }
 
         if (Application.isEditor && k != null && k.f9Key.wasPressedThisFrame) DemoDirector.BeginLevel();
+        // للتجربة بالمحرر بس: F10 يسلّم أول طلب صح، F11 يسلّم طبق غلط
+        if (Application.isEditor && k != null && (k.f10Key.wasPressedThisFrame || k.f11Key.wasPressedThisFrame))
+        {
+            bool good = k.f10Key.wasPressedThisFrame;
+            var first = orders.Find(o => o.arrived);
+            if (first != null) Deliver(r => good && r == first.recipe);
+        }
         if (Application.isEditor && k != null && k.f6Key.wasPressedThisFrame && LevelData.HasNext) { LevelData.Play(LevelData.Current + 1); return; }
 
         if (Application.isEditor && k != null && k.f7Key.wasPressedThisFrame)
@@ -252,6 +286,12 @@ public class OrderManager : MonoBehaviour
 
         float dt = Time.deltaTime;
         if (mealMode) { UpdateMeal(dt); return; }
+        if (TeamClient)
+        {
+            // اللاعبة الثانية: الطلبات والوقت جايين من صاحبة الغرفة، بس نمشي العداد بنعومة
+            foreach (var o in orders) if (o.arrived) o.timeLeft = Mathf.Max(0f, o.timeLeft - dt);
+            return;
+        }
         timeLeft -= dt;
         if (rushHour && !rushStarted && timeLeft <= 60f)
         {
@@ -261,20 +301,30 @@ public class OrderManager : MonoBehaviour
             KitchenHUD.Flash("RUSH HOUR!  Orders come faster", new Color(1f, 0.75f, 0.3f));
             KitchenAudio.Play("ding", 0.8f);
             KitchenHUD.Caption(speaker, hurryLine, 1.8f);
+            if (TeamHost) NetPlayer.Broadcast(NetPlayer.LocalId, "RUSH HOUR!  Orders come faster", true);
         }
         if (!saidHurry && timeLeft < 30f) { saidHurry = true; KitchenHUD.Caption(speaker, hurryLine, 1.8f); }
         if (timeLeft <= 0f) { timeLeft = 0f; End(); return; }
 
         for (int i = orders.Count - 1; i >= 0; i--)
         {
-            orders[i].timeLeft -= dt;
-            if (orders[i].timeLeft <= 0f)
+            var o = orders[i];
+            if (!o.arrived)
+            {
+                // الزبون لسا يمشي للشباك (ولو علق لأي سبب نبدأ الطلب بعد شوي)
+                o.waitT += dt;
+                if (o.waitT > 9f) Arrive(o);
+                continue;
+            }
+            o.timeLeft -= dt;
+            if (o.timeLeft <= 0f)
             {
                 orders.RemoveAt(i);
                 score = Mathf.Max(0, score - missedPenalty);
                 KitchenHUD.Flash("Order missed! -" + missedPenalty, new Color(1f, 0.45f, 0.4f));
                 KitchenAudio.Play("wrong");
                 if (!KitchenHUD.CaptionsBusy) KitchenHUD.Caption(speaker, missedLine, 1.6f);
+                if (TeamHost) NetPlayer.Broadcast(NetPlayer.LocalId, "Order missed! -" + missedPenalty, false);
                 spawnT = Mathf.Max(spawnT, 1.5f);
             }
         }
@@ -287,16 +337,36 @@ public class OrderManager : MonoBehaviour
                 var r = menu[Random.Range(0, menu.Count)];
                 bool hurry = hurryGuests && Random.value < 0.3f;
                 float p = hurry ? patience * 0.5f : patience;
-                orders.Add(new Order { recipe = r, timeLeft = p, patience = p, hurry = hurry });
-                KitchenAudio.Play("ding", 0.5f);
-                if (hurry)
-                {
-                    KitchenHUD.Flash("HURRY GUEST!  Double points", new Color(1f, 0.55f, 0.35f));
-                    if (!saidHurryGuest) { saidHurryGuest = true; KitchenHUD.Caption(speaker, "That guest is in a hurry... serve them first!", 1.8f); }
-                }
+                NewOrder(r, p, hurry, null);
                 spawnT = rushStarted ? nextOrderDelay * 0.5f : nextOrderDelay;
             }
         }
+    }
+
+    // الغرض: طلب جديد. لو فيه زباين، الطلب يستنى لين يوصل الزبون للشباك.
+    Order NewOrder(Recipe r, float p, bool hurry, string who)
+    {
+        var o = new Order { recipe = r, timeLeft = p, patience = p, hurry = hurry, who = who, id = nextId++ };
+        o.arrived = !HasGuests;
+        orders.Add(o);
+        if (o.arrived) OnArrive(o);
+        return o;
+    }
+
+    // الغرض: الزبون وصل للشباك: تطلع التذكرة ويبدأ الوقت.
+    public void Arrive(Order o)
+    {
+        if (o == null || o.arrived) return;
+        o.arrived = true;
+        OnArrive(o);
+    }
+
+    void OnArrive(Order o)
+    {
+        KitchenAudio.Play("ding", 0.5f);
+        if (!o.hurry) return;
+        KitchenHUD.Flash("HURRY GUEST!  Double points", new Color(1f, 0.55f, 0.35f));
+        if (!saidHurryGuest) { saidHurryGuest = true; KitchenHUD.Caption(speaker, "That guest is in a hurry... serve them first!", 1.8f); }
     }
 
     // الغرض: تُدار وجبة الأم في المرحلة الأولى.
@@ -314,11 +384,81 @@ public class OrderManager : MonoBehaviour
                 mealQueue.RemoveAt(0);
                 string w = mealWho != null && mealWho.Length > 0 ? mealWho[mealIndex % mealWho.Length] : null;
                 mealIndex++;
-                orders.Add(new Order { recipe = r, timeLeft = 1f, patience = 1f, who = w });
-                KitchenAudio.Play("ding", 0.5f);
+                NewOrder(r, 1f, false, w);
                 spawnT = nextOrderDelay;
             }
         }
+    }
+
+    // الغرض: أونلاين: صاحبة الغرفة ترسل كل شي (النقاط، الوقت، الطلبات)، والباقي ياخذونه منها. يرجع true لو المرحلة خلصت هالفريم.
+    bool SyncTeam()
+    {
+        if (NetPlayer.IsHostPlayer)
+        {
+            NetPlayer.HostTick(score, timeLeft, ended, OrdersString());
+            return false;
+        }
+        score = NetPlayer.TeamScore;
+        if (ended) return false;
+        float t = NetPlayer.TeamTime;
+        if (t >= 0f) timeLeft = t;
+        ApplyOrders(NetPlayer.TeamOrders);
+        if (NetPlayer.TeamEnded || (t >= 0f && t <= 0.01f))
+        {
+            timeLeft = 0f;
+            End();
+            return true;
+        }
+        return false;
+    }
+
+    // الغرض: الطلبات كنص قصير ينرسل للكل: رقم،وصفة،مستعجل،وصل،وقت،صبر;
+    string OrdersString()
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (var o in orders)
+            sb.Append(o.id).Append(',').Append(System.Array.IndexOf(All, o.recipe)).Append(',').Append(o.hurry ? 1 : 0).Append(',')
+              .Append(o.arrived ? 1 : 0).Append(',').Append(Mathf.CeilToInt(o.timeLeft)).Append(',').Append(Mathf.RoundToInt(o.patience)).Append(';');
+        return sb.ToString();
+    }
+
+    // الغرض: اللاعبة الثانية تحدّث طلباتها من صاحبة الغرفة (نفس الطلبات ونفس الزباين عند الكل).
+    void ApplyOrders(string s)
+    {
+        if (s == null || s == lastOrdersSync) return;
+        lastOrdersSync = s;
+        var seen = new HashSet<int>();
+        foreach (var part in s.Split(new[] { ';' }, System.StringSplitOptions.RemoveEmptyEntries))
+        {
+            var f = part.Split(',');
+            if (f.Length < 6) continue;
+            int id, ri, hu, ar, tl, pa;
+            if (!int.TryParse(f[0], out id) || !int.TryParse(f[1], out ri) || !int.TryParse(f[2], out hu) || !int.TryParse(f[3], out ar) || !int.TryParse(f[4], out tl) || !int.TryParse(f[5], out pa)) continue;
+            if (ri < 0 || ri >= All.Length) continue;
+            seen.Add(id);
+            if (servedIds.Contains(id)) continue;
+            var o = orders.Find(x => x.id == id);
+            if (o == null)
+            {
+                o = new Order { id = id, recipe = All[ri], hurry = hu == 1, patience = Mathf.Max(1, pa), timeLeft = tl, arrived = false };
+                orders.Add(o);
+            }
+            o.timeLeft = tl;
+            o.patience = Mathf.Max(1f, pa);
+            if (ar == 1) Arrive(o);
+        }
+        for (int i = orders.Count - 1; i >= 0; i--)
+            if (!seen.Contains(orders[i].id)) orders.RemoveAt(i);
+        servedIds.RemoveWhere(id => !seen.Contains(id));
+    }
+
+    // الغرض: صاحبة الغرفة تستلم تسليم من لاعبة ثانية.
+    public void HostServe(int id, bool ok, ulong who)
+    {
+        if (ended) return;
+        var o = orders.Find(x => x.id == id);
+        if (o == null) return;
+        Apply(o, ok, who, false);
     }
 
     // الغرض: يُنسَّق الاسم للعرض.
@@ -337,26 +477,91 @@ public class OrderManager : MonoBehaviour
     // الغرض: يُسلَّم المشروب.
     public bool DeliverDrink(KitchenItem d) { return Deliver(r => d.MatchesDrink(r)); }
 
-    // الغرض: يُبحَث عن طلب مطابق وتُحسَب نقاطه.
+    // الغرض: يُبحَث عن طلب مطابق. لو الطبق غلط ينعطى لأول زبون واقف، ويزعل وتنقص النقاط.
     bool Deliver(System.Func<Recipe, bool> match)
     {
         if (ended) return false;
+        Order hit = null, first = null;
         foreach (var o in orders)
         {
-            if (!match(o.recipe)) continue;
-            int bonus = Mathf.CeilToInt(maxSpeedBonus * Mathf.Clamp01(o.timeLeft / o.patience));
-            int gain = o.recipe.points * (o.hurry ? 2 : 1) + bonus;
-            score += gain;
-            orders.Remove(o);
-            KitchenHUD.Flash(o.recipe.name + "  +" + gain, new Color(0.6f, 1f, 0.5f));
-            KitchenAudio.Play("serve");
-            if (!saidFirst) { saidFirst = true; KitchenHUD.Caption(speaker, firstServeLine, 1.8f); }
-            spawnT = Mathf.Min(spawnT, 2f);
-            if (mealMode && MealLeft > 0) KitchenHUD.Caption(o.who != null ? o.who : "Mom", Thanks[Random.Range(0, Thanks.Length)], 1.6f);
-            if (mealMode && MealLeft == 0) KitchenHUD.Caption(mealDoneWho, mealDoneLine, 2.2f);
+            if (!o.arrived) continue;
+            if (first == null) first = o;
+            if (hit == null && match(o.recipe)) hit = o;
+        }
+        if (hit == null && first == null) return false;   // ما فيه أحد واقف ينتظر
+        var target = hit ?? first;
+        bool ok = hit != null;
+        if (TeamClient)
+        {
+            // نشيله عندي على طول، وصاحبة الغرفة تحسب النقاط للكل
+            servedIds.Add(target.id);
+            if (!ok) target.angry = true;
+            orders.Remove(target);
+            NetPlayer.SendServe(target.id, ok);
+            if (!ok) mistakes++;
+            Feedback(target, ok, ok ? Gain(target) : wrongPenalty);
             return true;
         }
-        return false;
+        Apply(target, ok, NetPlayer.LocalId, true);
+        return true;
+    }
+
+    // الغرض: نقاط الطلب الصح (أسرع = أكثر).
+    int Gain(Order o)
+    {
+        int bonus = Mathf.CeilToInt(maxSpeedBonus * Mathf.Clamp01(o.timeLeft / Mathf.Max(0.01f, o.patience)));
+        return o.recipe.points * (o.hurry ? 2 : 1) + bonus;
+    }
+
+    // الغرض: يُحسَب التسليم (صح أو غلط) ويُعلَن للفريق.
+    void Apply(Order o, bool ok, ulong who, bool local)
+    {
+        if (ok)
+        {
+            int gain = Gain(o);
+            score += gain;
+            orders.Remove(o);
+            spawnT = Mathf.Min(spawnT, 2f);
+            if (local) Feedback(o, true, gain);
+            if (TeamHost) NetPlayer.Broadcast(who, "Player " + NetPlayer.NumberOf(who) + " served " + o.recipe.name + "  +" + gain, true);
+            return;
+        }
+        mistakes++;
+        if (mealMode) elapsed += wrongMealPenalty;
+        else
+        {
+            o.angry = true;
+            orders.Remove(o);
+            score = Mathf.Max(0, score - wrongPenalty);
+            spawnT = Mathf.Min(spawnT, 2f);
+        }
+        if (local) Feedback(o, false, wrongPenalty);
+        if (TeamHost) NetPlayer.Broadcast(who, "Player " + NetPlayer.NumberOf(who) + " gave a wrong dish!  -" + wrongPenalty, false);
+    }
+
+    // الغرض: الكلام والصوت بعد التسليم.
+    void Feedback(Order o, bool ok, int amount)
+    {
+        if (ok)
+        {
+            KitchenHUD.Flash(o.recipe.name + "  +" + amount, new Color(0.6f, 1f, 0.5f));
+            KitchenAudio.Play("serve");
+            if (!saidFirst) { saidFirst = true; KitchenHUD.Caption(speaker, firstServeLine, 1.8f); }
+            if (mealMode && MealLeft > 0) KitchenHUD.Caption(o.who != null ? o.who : "Mom", Thanks[Random.Range(0, Thanks.Length)], 1.6f);
+            if (mealMode && MealLeft == 0) KitchenHUD.Caption(mealDoneWho, mealDoneLine, 2.2f);
+            return;
+        }
+        KitchenAudio.Play("wrong");
+        if (mealMode)
+        {
+            KitchenHUD.Flash("Wrong dish!  +" + Mathf.RoundToInt(wrongMealPenalty) + "s", new Color(1f, 0.45f, 0.4f));
+            KitchenHUD.Caption(o.who != null ? o.who : "Mom", ScoldLines[Random.Range(0, ScoldLines.Length)], 2f);
+        }
+        else
+        {
+            KitchenHUD.Flash("Wrong dish! The customer is angry  -" + amount, new Color(1f, 0.45f, 0.4f));
+            KitchenHUD.Caption("Customer", AngryLines[Random.Range(0, AngryLines.Length)], 2f);
+        }
     }
 
     static readonly string[] Thanks = { "Mmm, that's delicious!", "Just how I like it!", "Thank you, sweetie!" };

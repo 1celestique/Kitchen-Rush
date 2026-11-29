@@ -1,3 +1,4 @@
+using Unity.Collections;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -17,16 +18,135 @@ public class NetPlayer : NetworkBehaviour
     readonly NetworkVariable<byte> look = new NetworkVariable<byte>(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
 
     // الغرض: الشخصية اللي اخترتها بغرفة الانتظار (تنحفظ).
+    static int myLook = -1;
     public static int MyLook
     {
-        get { return Mathf.Clamp(PlayerPrefs.GetInt("OnlineSkin", 0), 0, Skin3D.OnlineIds.Length - 1); }
-        set { PlayerPrefs.SetInt("OnlineSkin", value); PlayerPrefs.Save(); }
+        get { if (myLook < 0) myLook = Mathf.Clamp(PlayerPrefs.GetInt("OnlineSkin", 0), 0, Skin3D.OnlineIds.Length - 1); return myLook; }
+        set { myLook = Mathf.Clamp(value, 0, Skin3D.OnlineIds.Length - 1); PlayerPrefs.SetInt("OnlineSkin", myLook); PlayerPrefs.Save(); }
     }
     // صاحبة الغرفة تكتب هنا رقم المرحلة لما تضغط START (0 = لسا ما بدأنا)، والباقين يدخلون نفس المرحلة
     readonly NetworkVariable<int> startLevel = new NetworkVariable<int>(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
+    // ===== الفريق: نقاط ووقت وطلبات مشتركة، صاحبة الغرفة هي اللي تحسبهم =====
+    readonly NetworkVariable<int> teamScore = new NetworkVariable<int>(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    readonly NetworkVariable<float> teamTime = new NetworkVariable<float>(-1f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    readonly NetworkVariable<bool> teamEnded = new NetworkVariable<bool>(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    readonly NetworkVariable<FixedString512Bytes> teamOrders = new NetworkVariable<FixedString512Bytes>(default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+    static NetPlayer me;   // اللاعب حقي أنا
+
+    // الغرض: هل احنا بمرحلة أونلاين ومتصلين (عشان نستخدم الأشياء المشتركة).
+    public static bool TeamActive { get { return LevelData.Online >= 0 && hostPlayer != null && hostPlayer.IsSpawned && me != null; } }
+    public static bool IsHostPlayer { get { return hostPlayer != null && hostPlayer.IsServer; } }
+    public static ulong LocalId { get { return NetworkManager.Singleton != null ? NetworkManager.Singleton.LocalClientId : 0; } }
+    public static int TeamScore { get { return hostPlayer != null ? hostPlayer.teamScore.Value : 0; } }
+    public static float TeamTime { get { return hostPlayer != null ? hostPlayer.teamTime.Value : -1f; } }
+    public static bool TeamEnded { get { return hostPlayer != null && hostPlayer.teamEnded.Value; } }
+    public static string TeamOrders { get { return hostPlayer != null ? hostPlayer.teamOrders.Value.ToString() : ""; } }
+
+    // الغرض: صاحبة الغرفة ترسل النقاط والوقت والطلبات للكل.
+    public static void HostTick(int score, float timeLeft, bool ended, string orders)
+    {
+        if (!IsHostPlayer) return;
+        var h = hostPlayer;
+        if (h.teamScore.Value != score) h.teamScore.Value = score;
+        if (Mathf.Abs(h.teamTime.Value - timeLeft) > 0.05f) h.teamTime.Value = timeLeft;
+        if (ended && !h.teamEnded.Value) h.teamEnded.Value = true;
+        if (orders != null)
+        {
+            if (orders.Length > 500) orders = orders.Substring(0, 500);
+            var fs = new FixedString512Bytes(orders);
+            if (!h.teamOrders.Value.Equals(fs)) h.teamOrders.Value = fs;
+        }
+    }
+
+    // الغرض: سلّمت طبق (صح أو غلط): أبلغ صاحبة الغرفة عشان تحسبه للكل.
+    public static void SendServe(int orderId, bool ok) { if (me != null && me.IsSpawned) me.ServeRpc(orderId, ok); }
+
+    [Rpc(SendTo.Server)]
+    void ServeRpc(int orderId, bool ok)
+    {
+        var om = OrderManager.Instance;
+        if (om != null) om.HostServe(orderId, ok, OwnerClientId);
+    }
+
+    // الغرض: رسالة قصيرة تطلع للفريق كله (مثلاً: Player 2 served BURGER +40).
+    public static void Broadcast(ulong who, string text, bool good)
+    {
+        if (!IsHostPlayer || text == null) return;
+        if (text.Length > 120) text = text.Substring(0, 120);
+        hostPlayer.FlashRpc(who, new FixedString128Bytes(text), good);
+    }
+
+    [Rpc(SendTo.Everyone)]
+    void FlashRpc(ulong who, FixedString128Bytes text, bool good)
+    {
+        if (NetworkManager == null || who == NetworkManager.LocalClientId || OrderManager.Instance == null) return;
+        KitchenHUD.Flash(text.ToString(), good ? new Color(0.55f, 0.85f, 1f) : new Color(1f, 0.6f, 0.55f));
+        KitchenAudio.Play(good ? "serve" : "wrong", 0.5f);
+    }
+
+    // ===== طاولات التمرير المشتركة =====
+    // الغرض: غيرت شي على طاولة تمرير: نبلغ الكل عن طريق صاحبة الغرفة.
+    public static void SendPass(int counter, string state)
+    {
+        if (me == null || !me.IsSpawned || state == null || state.Length > 120) return;
+        me.PassRpc(counter, new FixedString128Bytes(state));
+    }
+
+    [Rpc(SendTo.Server)]
+    void PassRpc(int counter, FixedString128Bytes state)
+    {
+        // صاحبة الغرفة تطبقه عندها (لو مو هي اللي غيرته) وترسله للباقين
+        if (OwnerClientId != NetworkManager.ServerClientId) PassSync.Apply(counter, state.ToString());
+        PassOthersRpc(OwnerClientId, counter, state);
+    }
+
+    [Rpc(SendTo.NotServer)]
+    void PassOthersRpc(ulong who, int counter, FixedString128Bytes state)
+    {
+        if (NetworkManager == null || who == NetworkManager.LocalClientId) return;
+        PassSync.Apply(counter, state.ToString());
+    }
+
+    // ===== كل لاعبة لها شخصية مختلفة =====
+    // الغرض: هل فيه لاعبة ثانية (غيري) لابسة هالشخصية.
+    public static bool LookTakenByOther(int lk)
+    {
+        all.RemoveAll(p => p == null);
+        foreach (var p in all)
+            if (!p.IsOwner && p.IsSpawned && p.look.Value == lk) return true;
+        return false;
+    }
+
+    // الغرض: لو شخصيتي نفس شخصية لاعبة دخلت قبلي، أغيرها لأول وحدة فاضية.
+    void KeepLookUnique()
+    {
+        int mine = MyLook;
+        bool clash = false;
+        foreach (var p in all)
+            if (p != null && p != this && p.IsSpawned && p.OwnerClientId < OwnerClientId && p.look.Value == mine) { clash = true; break; }
+        if (!clash) return;
+        for (int k = 0; k < Skin3D.OnlineIds.Length; k++)
+        {
+            if (k > 0 && Skin3D.Prefab(Skin3D.OnlineIds[k]) == null) continue;
+            bool used = false;
+            foreach (var p in all) if (p != null && p != this && p.IsSpawned && p.look.Value == k) { used = true; break; }
+            if (!used) { MyLook = k; return; }
+        }
+    }
+
     static NetPlayer hostPlayer;
     static readonly System.Collections.Generic.List<NetPlayer> all = new System.Collections.Generic.List<NetPlayer>();
+
+    // الغرض: رقم اللاعبة (1، 2، 3...) حسب ترتيب دخولهم، عشان الأسماء تكون مرتبة.
+    public static int NumberOf(ulong id)
+    {
+        all.RemoveAll(p => p == null);
+        all.Sort((a, b) => a.OwnerClientId.CompareTo(b.OwnerClientId));
+        for (int i = 0; i < all.Count; i++) if (all[i].OwnerClientId == id) return i + 1;
+        return (int)id + 1;
+    }
 
     // الغرض: شخصية كل لاعبة بالغرفة حسب ترتيب دخولهم (للصور 3D بغرفة الانتظار).
     public static int LookOfSlot(int slot)
@@ -51,6 +171,7 @@ public class NetPlayer : NetworkBehaviour
         // كل جهاز يحمّل المرحلة بنفسه، فاللاعب لازم يبقى لما يتغير المشهد
         DontDestroyOnLoad(gameObject);
         if (OwnerClientId == NetworkManager.ServerClientId) hostPlayer = this;
+        if (IsOwner) me = this;
         if (!all.Contains(this)) all.Add(this);
         Debug.Log("Online: player " + OwnerClientId + (IsOwner ? " (me)" : "") + " joined");
     }
@@ -60,6 +181,7 @@ public class NetPlayer : NetworkBehaviour
     {
         if (friend != null) Destroy(friend);
         if (hostPlayer == this) hostPlayer = null;
+        if (me == this) me = null;
         all.Remove(this);
     }
 
@@ -67,6 +189,11 @@ public class NetPlayer : NetworkBehaviour
     public static bool AnnounceStart(int levelIndex)
     {
         if (hostPlayer == null || !hostPlayer.IsServer) return false;
+        // مرحلة جديدة: نصفّر نقاط الفريق ووقته
+        hostPlayer.teamScore.Value = 0;
+        hostPlayer.teamTime.Value = -1f;
+        hostPlayer.teamEnded.Value = false;
+        hostPlayer.teamOrders.Value = default;
         hostPlayer.startLevel.Value = levelIndex + 1;
         hostPlayer.loadedLevel = levelIndex + 1;
         return true;
@@ -101,7 +228,8 @@ public class NetPlayer : NetworkBehaviour
         if (!IsServer && OwnerClientId == NetworkManager.ServerClientId) FollowHost();
         if (IsOwner)
         {
-            // شخصيتي تنرسل حتى واحنا بغرفة الانتظار (عشان صاحباتي يشوفونها)
+            // شخصيتي تنرسل حتى واحنا بغرفة الانتظار (عشان صاحباتي يشوفونها)، وما تتكرر مع وحدة ثانية
+            KeepLookUnique();
             if (look.Value != (byte)MyLook) look.Value = (byte)MyLook;
             SendMine();
         }
@@ -141,6 +269,8 @@ public class NetPlayer : NetworkBehaviour
         {
             // لو اخترت شخصية غير نينا، ألبسها لطباختي
             dressed = true;
+            var cs = myChef.GetComponent<ChefSkin>();
+            if (cs != null) cs.chefName = "You";
             string id = Skin3D.OnlineIds[want];
             if (!string.IsNullOrEmpty(id) && Skin3D.Prefab(id) != null)
             {
@@ -207,7 +337,7 @@ public class NetPlayer : NetworkBehaviour
         var tm = tag.AddComponent<TextMesh>();
         var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         if (font != null) { tm.font = font; tag.GetComponent<MeshRenderer>().sharedMaterial = font.material; }
-        tm.text = "Player " + (OwnerClientId + 1);
+        tm.text = "Player " + NumberOf(OwnerClientId);
         tm.anchor = TextAnchor.MiddleCenter;
         tm.alignment = TextAlignment.Center;
         tm.characterSize = 0.06f;

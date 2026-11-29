@@ -1,5 +1,5 @@
 #if UNITY_EDITOR
-// build v61
+// build v70
 using System.IO;
 using System.Linq;
 using UnityEditor;
@@ -12,7 +12,7 @@ static class NetTestBuild
 {
     const string Flag = "Assets/KitchenRush/buildtest.txt";
     // كل مرة مجلد جديد عشان لو النسخة القديمة مفتوحة ما يعلق البناء
-    static string OutDir { get { return "C:/Users/nin27/Downloads/BlueOrbitTest/" + System.DateTime.Now.ToString("HHmmss"); } }
+    static string OutDir { get { return "C:/Users/nin27/Downloads/BlueOrbitTest/194842"; } }
 
     // الغرض: نطفي Burst بالمحرر لأن ويندوز (Smart App Control) يمنع ملفاته وهذا يطيّح اللعبة.
     [InitializeOnLoadMethod]
@@ -30,6 +30,24 @@ static class NetTestBuild
             AssetDatabase.DeleteAsset(Flag);
             File.Delete(Flag);
             Build();
+        };
+    }
+
+    const string ReleaseFlag = "Assets/KitchenRush/releasebuild.txt";
+
+    // الغرض: لو فيه ملف releasebuild.txt تنبني النسخة النهائية (مو نسخة تجربة) بمجلد التنزيلات.
+    [InitializeOnLoadMethod]
+    static void WatchRelease()
+    {
+        EditorApplication.delayCall += () =>
+        {
+            if (!File.Exists(ReleaseFlag) || EditorApplication.isPlayingOrWillChangePlaymode) return;
+            AssetDatabase.DeleteAsset(ReleaseFlag);
+            File.Delete(ReleaseFlag);
+            var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
+            string exe = "C:/Users/nin27/Downloads/BlueOrbitKitchen_Final/BlueOrbitKitchen.exe";
+            var report = BuildPipeline.BuildPlayer(scenes, exe, BuildTarget.StandaloneWindows64, BuildOptions.None);
+            Debug.Log("Release build: " + report.summary.result + " (" + report.summary.totalTime + ")");
         };
     }
 

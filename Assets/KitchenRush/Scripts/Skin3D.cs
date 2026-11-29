@@ -127,6 +127,22 @@ public class Skin3D : MonoBehaviour
             crowd++;
             Attach(a.transform, a, id, 1.3f * a.transform.lossyScale.y);
         }
+        // زباين الطابور (لو شكلهم موديل قديم مو ChibiAnim) يلبسون سكنات الزباين الجديدة
+        foreach (var q in Object.FindObjectsByType<CustomerQueue>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (q.customers == null) continue;
+            for (int i = 0; i < q.customers.Length; i++)
+            {
+                var t = q.customers[i];
+                if (t == null || t.Find("Skin3D") != null) continue;
+                string id = PickFor("Customer_" + i, i);
+                if (id == null) continue;
+                var sk = Attach(t, t.GetComponent<ChibiAnim>(), id, 1.3f * t.lossyScale.y);
+                if (sk == null) continue;
+                foreach (var r in t.GetComponentsInChildren<Renderer>(true))
+                    if (!r.transform.IsChildOf(sk.transform)) r.enabled = false;
+            }
+        }
         // الأم القديمة (موديل FBX جالس) تصير السكن الجديد
         foreach (var t in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
         {

@@ -83,12 +83,12 @@ public static class KitchenBuilder
             ".. .. .. .. ## .. .. .. .. ..",
             "L  .. CF .. ~~ .. .. C2 .. TR",
             "T  .. CH .. ## .. .. .. .. ..",
-            "## ## ## ## ~~ ## SV SV ## ##",
+            "CO BR ## ## ~~ ## SV SV ## ##",
         },
         // 2 الجزيرتين: البرقر يسار والقهوة والبطاطس يمين، وبينهم طاولة تمرير وحدة
         new[]
         {
-            "M  B  GR GR ## ~~ CO BR PL ##",
+            "M  B  GR GR ## ~~ CO BR PL FR",
             ".. .. .. .. .. ## .. .. .. ..",
             "L  .. CH .. ## ~~ ## CH .. P ",
             "C  .. .. CF .. ## .. C2 .. FY",
@@ -110,7 +110,7 @@ public static class KitchenBuilder
             ".. .. .. .. ## .. .. .. .. ..",
             "L  .. CH .. ~~ .. C2 CH .. P ",
             "C  .. .. CF ## .. .. .. .. T ",
-            "## ## SV SV ~~ ## ## ## ## TR",
+            "## ## SV SV ~~ ## CO BR ## TR",
         },
         // 5 المناطيد: فراغ كبير فوق بالنص
         new[]
@@ -128,7 +128,7 @@ public static class KitchenBuilder
             ".. .. .. .. .. .. .. C2 .. ..",
             "L  .. ~~ ~~ ~~ ~~ ~~ ~~ .. P ",
             "T  .. CF .. .. .. .. .. .. CH",
-            "C  CH ## SV SV ## PL ## ## TR",
+            "C  CH ## SV SV ## PL FR ## TR",
         },
         // 7 مطبخ النجوم: أكبر مطبخ وكل شي فيه
         new[]
@@ -776,6 +776,7 @@ public static class KitchenBuilder
         mDish["BIRTHDAY CAKE"] = CakeDishPrefab();
         mDish["COFFEE"] = Find("Dish coffee", new[] { "cup-coffee" }, null);
         mDish["MATCHA LATTE"] = Find("Dish matcha", new[] { "cup-tea" }, null);
+        mDish["CAFE LATTE"] = mDish["COFFEE"];
         mDish["CORNFLAKES"] = Find("Dish cereal", new[] { "bowl-cereal" }, null);
     }
 
@@ -3125,7 +3126,7 @@ public static class KitchenBuilder
         if (chefGo != null) follow.target = chefGo.transform;
         cam.clearFlags = CameraClearFlags.SolidColor;
         cam.backgroundColor = outdoor ? new Color(0.98f, 0.8f, 0.62f) : new Color(0.16f, 0.12f, 0.1f);
-        if (sky) cam.backgroundColor = new Color(0.55f, 0.78f, 0.98f);
+        if (sky) cam.backgroundColor = new Color(0.03f, 0.03f, 0.1f);
 
         var data = cam.GetUniversalAdditionalCameraData();
         if (data != null)
@@ -3859,93 +3860,72 @@ public static class KitchenBuilder
         }
     }
 
-    // الغرض: غيمة على شكل طاولة: فوق أبيض ناعم تنحط عليه الأغراض، وتحت كرات ملونة باستيل.
+    // الغرض: طاولة فضاء: جسم معدني داكن، سطح فاتح، وخط نيون بلون المحطة يعرفك وش هي من بعيد.
     static void CloudPedestal(GameObject t, Color tint, int seed, bool small, bool station)
     {
         var g = new GameObject("CloudPedestal");
         g.transform.SetParent(t.transform, false);
-        // فوق نفس لون الطاولة (بدون أبيض) عشان كل طاولة لونها واضح
-        var top = small ? MatGlow("Sky_Ped_Top", new Color(1f, 1f, 1f), 0.22f) : MatGlow("Sky_PedTop_" + ColorUtility.ToHtmlStringRGB(tint), Color.Lerp(tint, Color.white, 0.12f), 0.25f);
         string tn = ColorUtility.ToHtmlStringRGB(tint);
-        var mid = MatGlow("Sky_Ped_" + tn, tint, 0.18f);
-        var low = MatGlow("Sky_PedLow_" + tn, tint * 0.88f, 0.1f);
-        var ring = MatGlow("Sky_PedRing_" + tn, tint, 0.45f);
-        var rnd = new System.Random(seed);
-        System.Func<float, float, float> rf = (a, b) => a + (float)rnd.NextDouble() * (b - a);
+        var body = MatS("Space_Counter", new Color(0.27f, 0.29f, 0.45f), 0.65f);
+        var dark = MatS("Space_Counter_Dark", new Color(0.18f, 0.19f, 0.32f), 0.5f);
+        var trim = MatGlow("Space_Trim_" + tn, tint, station ? 1.6f : 0.6f);
+        var top = MatS("Space_Top_" + tn, Color.Lerp(tint, Color.white, station ? 0.35f : 0.7f), 0.75f);
         if (small)
         {
-            // للزبالة والثلاجة: بس غيوم حول الرجول
-            for (int i = 0; i < 5; i++)
-            {
-                float an = i * Mathf.PI * 2f / 5f + rf(0f, 0.5f);
-                Part(g, PrimitiveType.Sphere, new Vector3(Mathf.Cos(an) * 0.42f, rf(0.05f, 0.15f), Mathf.Sin(an) * 0.42f), new Vector3(rf(0.45f, 0.6f), rf(0.32f, 0.42f), rf(0.45f, 0.6f)), i % 2 == 0 ? top : mid);
-            }
+            // للزبالة: قاعدة مدورة صغيرة بنيون
+            Part(g, PrimitiveType.Cylinder, new Vector3(0f, 0.06f, 0f), new Vector3(0.82f, 0.06f, 0.82f), dark);
+            Part(g, PrimitiveType.Cylinder, new Vector3(0f, 0.125f, 0f), new Vector3(0.84f, 0.008f, 0.84f), trim);
             return;
         }
-        // السطح: غيمة بيضا شبه مستوية عشان الأكل يوقف عليها
-        Part(g, PrimitiveType.Sphere, new Vector3(0f, CounterH - 0.08f, 0f), new Vector3(1.04f, 0.18f, 1.04f), top);
-        for (int i = 0; i < 6; i++)
-        {
-            float an = i * Mathf.PI / 3f + rf(0f, 0.4f);
-            Part(g, PrimitiveType.Sphere, new Vector3(Mathf.Cos(an) * 0.4f, CounterH - 0.13f, Mathf.Sin(an) * 0.4f), new Vector3(rf(0.38f, 0.46f), rf(0.24f, 0.3f), rf(0.38f, 0.46f)), station ? ring : top);
-        }
-        // الجسم: كرات باستيل فوق بعض
-        for (int i = 0; i < 5; i++)
-        {
-            float an = i * Mathf.PI * 2f / 5f + rf(0f, 0.6f);
-            Part(g, PrimitiveType.Sphere, new Vector3(Mathf.Cos(an) * 0.24f, rf(0.45f, 0.6f), Mathf.Sin(an) * 0.24f), new Vector3(rf(0.55f, 0.68f), rf(0.48f, 0.58f), rf(0.55f, 0.68f)), mid);
-        }
-        Part(g, PrimitiveType.Sphere, new Vector3(0f, 0.2f, 0f), new Vector3(rf(0.75f, 0.85f), 0.4f, rf(0.75f, 0.85f)), low);
+        Part(g, PrimitiveType.Cube, new Vector3(0f, (CounterH - 0.06f) / 2f, 0f), new Vector3(0.9f, CounterH - 0.06f, 0.9f), body);
+        Part(g, PrimitiveType.Cube, new Vector3(0f, 0.05f, 0f), new Vector3(0.94f, 0.1f, 0.94f), dark);
+        Part(g, PrimitiveType.Cube, new Vector3(0f, CounterH - 0.03f, 0f), new Vector3(0.98f, 0.06f, 0.98f), top);
+        // خط نيون حوالين الطاولة
+        Part(g, PrimitiveType.Cube, new Vector3(0f, CounterH * 0.62f, 0f), new Vector3(0.915f, 0.05f, 0.915f), trim);
+        Part(g, PrimitiveType.Cube, new Vector3(0f, 0.105f, 0f), new Vector3(0.945f, 0.015f, 0.945f), trim);
     }
 
-    // الغرض: سلة خوص مدورة معلقة ببالونة (بدل الكبت) للمكونات.
+    // الغرض: حاوية فضاء مدورة للمكونات، حافتها تضوي بلون المكون.
     static void SkyBasket(GameObject t, Color tag, int seed)
     {
-        var wick = MatS("Sky_Wicker", new Color(0.82f, 0.6f, 0.36f), 0.2f);
-        var wickD = MatS("Sky_Wicker_Dark", new Color(0.62f, 0.42f, 0.24f), 0.2f);
-        Part(t, PrimitiveType.Cylinder, new Vector3(0f, CounterH + 0.1f, 0f), new Vector3(0.74f, 0.1f, 0.74f), wick);
-        Part(t, PrimitiveType.Cylinder, new Vector3(0f, CounterH + 0.2f, 0f), new Vector3(0.8f, 0.02f, 0.8f), wickD);
-        for (int i = 0; i < 4; i++)
-            Part(t, PrimitiveType.Cylinder, new Vector3(0f, CounterH + 0.04f + i * 0.045f, 0f), new Vector3(0.755f, 0.008f, 0.755f), wickD);
-        // يد السلة: قوس
-        for (int i = 0; i <= 8; i++)
-        {
-            float a = Mathf.PI * i / 8f;
-            var h = Part(t, PrimitiveType.Cube, new Vector3(Mathf.Cos(a) * 0.36f, CounterH + 0.2f + Mathf.Sin(a) * 0.32f, 0f), new Vector3(0.07f, 0.05f, 0.05f), wickD);
-            h.transform.localRotation = Quaternion.Euler(0f, 0f, a * Mathf.Rad2Deg);
-        }
-        // بالونة بلون المكون مربوطة بالسلة
-        float side = seed % 2 == 0 ? 1f : -1f;
-        var tip = new Vector3(0.3f * side, CounterH + 1.25f, 0.18f);
-        Part(t, PrimitiveType.Sphere, tip, new Vector3(0.34f, 0.4f, 0.34f), MatGlow("Sky_Balloon_" + ColorUtility.ToHtmlStringRGB(tag), Color.Lerp(tag, Color.white, 0.15f), 0.35f));
-        var from = new Vector3(0.2f * side, CounterH + 0.52f, 0.05f);
-        var str = Part(t, PrimitiveType.Cylinder, (from + tip) / 2f + Vector3.down * 0.1f, new Vector3(0.01f, (tip - from).magnitude / 2f - 0.1f, 0.01f), Mat("Sky_String", new Color(0.95f, 0.95f, 0.95f)));
-        str.transform.localRotation = Quaternion.FromToRotation(Vector3.up, tip - from);
+        var bin = MatS("Space_Bin", new Color(0.72f, 0.76f, 0.88f), 0.8f);
+        var inside = MatS("Space_Bin_In", new Color(0.3f, 0.32f, 0.48f), 0.4f);
+        var glow = MatGlow("Space_Tag_" + ColorUtility.ToHtmlStringRGB(tag), Color.Lerp(tag, Color.white, 0.1f), 1.6f);
+        Part(t, PrimitiveType.Cylinder, new Vector3(0f, CounterH + 0.1f, 0f), new Vector3(0.74f, 0.1f, 0.74f), bin);
+        Part(t, PrimitiveType.Cylinder, new Vector3(0f, CounterH + 0.195f, 0f), new Vector3(0.66f, 0.01f, 0.66f), inside);
+        Part(t, PrimitiveType.Cylinder, new Vector3(0f, CounterH + 0.2f, 0f), new Vector3(0.8f, 0.018f, 0.8f), glow);
+        Part(t, PrimitiveType.Cylinder, new Vector3(0f, CounterH + 0.05f, 0f), new Vector3(0.76f, 0.012f, 0.76f), glow);
     }
 
     static float skyWidthExtra;
 
-    // الغرض: يُبنى مطبخ فوق الغيوم: كل خانة غيمة تمشين عليها، والفراغات سما، والزباين يجون على ممشى غيمة قدام.
+    // لون النيون حول المنصات حسب المرحلة
+    static Color SpaceNeon(int lv)
+    {
+        Color[] c =
+        {
+            new Color(0.35f, 0.85f, 1f), new Color(0.75f, 0.5f, 1f), new Color(1f, 0.45f, 0.8f), new Color(0.4f, 1f, 0.75f),
+            new Color(1f, 0.7f, 0.3f), new Color(1f, 0.4f, 0.4f), new Color(1f, 0.85f, 0.35f),
+        };
+        return c[Mathf.Clamp(lv, 0, c.Length - 1)];
+    }
+
+    // الغرض: يُبنى مطبخ بالفضاء: كل خانة بلاطة على منصة طايرة، حوافها نيون، والفراغات فضاء، والزباين يجون على جسر ضوء قدام.
     static void BuildSky(GameObject root, List<string[]> rows, int C, int R)
     {
         skyWidthExtra = (C - 10) * 2.5f;
-        var cloud = MatGlow("Sky_Cloud_Top", new Color(0.98f, 0.99f, 1f), 0.18f);
-        var soft = MatGlow("Sky_Cloud_Soft", new Color(0.93f, 0.95f, 1f), 0.12f);
-        var shade = MatGlow("Sky_Cloud_Shade", new Color(0.8f, 0.86f, 0.98f), 0.08f);
-        var deep = MatGlow("Sky_Cloud_Deep", new Color(0.7f, 0.78f, 0.95f), 0.05f);
-        Color[] bowCols =
-        {
-            new Color(1f, 0.42f, 0.42f), new Color(1f, 0.66f, 0.36f), new Color(1f, 0.9f, 0.4f),
-            new Color(0.5f, 0.85f, 0.48f), new Color(0.42f, 0.68f, 1f), new Color(0.66f, 0.5f, 0.95f),
-        };
-        var puffs = new GameObject("Cloud_Puffs");
-        puffs.transform.SetParent(root.transform, false);
-        var rnd = new System.Random(skyLevel * 97 + C * 13 + R);
-        System.Func<float, float, float> rf = (a, b) => a + (float)rnd.NextDouble() * (b - a);
+        Color neon = SpaceNeon(skyLevel);
+        string nh = ColorUtility.ToHtmlStringRGB(neon);
+        var tileA = MatS("Space_Tile_A", new Color(0.88f, 0.9f, 0.97f), 0.6f);
+        var tileB = MatS("Space_Tile_B", new Color(0.8f, 0.83f, 0.94f), 0.6f);
+        var slab = MatS("Space_Slab", new Color(0.24f, 0.26f, 0.4f), 0.5f);
+        var under = MatS("Space_Under", new Color(0.13f, 0.14f, 0.26f), 0.35f);
+        var rim = MatGlow("Space_Rim_" + nh, neon, 1.8f);
+        var light = MatGlow("Space_Light_" + nh, Color.Lerp(neon, Color.white, 0.4f), 2.4f);
+        var bridge = MatGlow("Space_Bridge2_" + nh, Color.Lerp(new Color(0.09f, 0.11f, 0.24f), neon, 0.2f), 0.5f);
+        var plat = new GameObject("Space_Platforms");
+        plat.transform.SetParent(root.transform, false);
         System.Func<int, int, bool> walk = (r, c) => r >= 0 && r < R && c >= 0 && c < C && rows[r][c] != "~~";
-        // كرة غيمة مبططة شوي (الغيوم كلها كرات فوق بعض، ما فيه شي مسطح)
-        System.Action<Vector3, float, float, Material> puff = (p, w, h, m) =>
-            Part(puffs, PrimitiveType.Sphere, p, new Vector3(w * rf(0.9f, 1.1f), h, w * rf(0.9f, 1.1f)), m);
 
         float minSv = 99f;
         for (int r = 0; r < R; r++)
@@ -3957,71 +3937,38 @@ public static class KitchenBuilder
                 if (code == "SV") minSv = Mathf.Min(minSv, pos.x);
                 if (code == "RB")
                 {
-                    // جسر قوس قزح: 6 خطوط ملونة مدورة
-                    for (int i = 0; i < 6; i++)
-                    {
-                        var stripe = Part(puffs, PrimitiveType.Capsule, pos + new Vector3(0f, -0.06f, -0.5f + (i + 0.5f) / 6f), new Vector3(0.17f, 0.55f, 0.17f), MatGlow("Sky_Bow_" + i, bowCols[i], 0.35f));
-                        stripe.transform.rotation = Quaternion.Euler(0f, 0f, 90f);
-                    }
-                    var bf = Block(root, "Floor_Rainbow", pos + new Vector3(0f, -0.1f, 0f), new Vector3(1f, 0.2f, 1f), cloud, true);
-                    bf.GetComponent<Renderer>().enabled = false;
+                    // جسر ضوء بين المنصتين
+                    Block(root, "Floor_Bridge", pos + new Vector3(0f, -0.1f, 0f), new Vector3(1f, 0.2f, 1f), bridge, true);
+                    Part(plat, PrimitiveType.Cube, pos + new Vector3(0f, -0.02f, 0.46f), new Vector3(1f, 0.05f, 0.05f), light);
+                    Part(plat, PrimitiveType.Cube, pos + new Vector3(0f, -0.02f, -0.46f), new Vector3(1f, 0.05f, 0.05f), light);
                     continue;
                 }
-                // الأرضية: نص مخفي يمسك اللاعبة، والشكل كرات غيمة منفوخة
-                var f = Block(root, "Floor_Cloud", pos + new Vector3(0f, -0.1f, 0f), new Vector3(1f, 0.2f, 1f), cloud, true);
-                f.GetComponent<Renderer>().enabled = false;
-                // لو جنبها فراغ (بين الغيمتين) نسحب الكرات لداخل عشان الفراغ يبان واضح
-                Vector3 away = Vector3.zero;
-                if (!walk(r, c - 1) && c - 1 >= 0) away.x += 1f;
-                if (!walk(r, c + 1) && c + 1 < C) away.x -= 1f;
-                if (!walk(r - 1, c) && r - 1 >= 0) away.z -= 1f;
-                if (!walk(r + 1, c) && r + 1 < R) away.z += 1f;
-                bool nearGap = away != Vector3.zero;
-                for (int k = 0; k < 2; k++)
-                    puff(pos + away * 0.22f + new Vector3(rf(-0.12f, 0.12f), rf(-0.17f, -0.13f), rf(-0.12f, 0.12f)), nearGap ? rf(0.72f, 0.8f) : rf(1.1f, 1.35f), rf(0.3f, 0.38f), k == 0 ? cloud : soft);
-                // تحت: طبقات غيمة أغمق شوي عشان تبان منفوخة وطايرة
-                puff(pos + away * 0.2f + new Vector3(rf(-0.1f, 0.1f), rf(-0.5f, -0.4f), rf(-0.1f, 0.1f)), nearGap ? 1f : rf(1.4f, 1.7f), rf(0.7f, 0.9f), shade);
-                if (!nearGap && rnd.NextDouble() < 0.45)
-                    puff(pos + new Vector3(rf(-0.3f, 0.3f), rf(-1.2f, -0.9f), rf(-0.3f, 0.3f)), rf(1.2f, 1.8f), rf(0.8f, 1.1f), deep);
-                // الحواف اللي على السما: كرات كبيرة منفوخة طالعة لبرا
+                // الأرضية: لوح داكن (يبان بين البلاطات كخطوط) وفوقه بلاطة فاتحة
+                Block(root, "Floor_Space", pos + new Vector3(0f, -0.1f, 0f), new Vector3(1f, 0.2f, 1f), slab, true);
+                Part(plat, PrimitiveType.Cube, pos + new Vector3(0f, 0.002f, 0f), new Vector3(0.94f, 0.01f, 0.94f), (r + c) % 2 == 0 ? tileA : tileB);
+                // سماكة المنصة تحت
+                Part(plat, PrimitiveType.Cube, pos + new Vector3(0f, -0.5f, 0f), new Vector3(1f, 0.6f, 1f), under);
+                // حواف نيون على الفضاء
                 int[,] dirs = { { 0, 1 }, { 0, -1 }, { 1, 0 }, { -1, 0 } };
                 for (int d = 0; d < 4; d++)
                 {
                     int nr = r + dirs[d, 0], nc = c + dirs[d, 1];
                     if (walk(nr, nc)) continue;
                     var outDir = new Vector3(dirs[d, 1], 0f, -dirs[d, 0]);
-                    bool inner = nr >= 0 && nr < R && nc >= 0 && nc < C;
-                    if (inner)
-                    {
-                        // حافة على فراغ بين غيمتين: كرات صغيرة لازقة بالحافة بس
-                        var sd = new Vector3(outDir.z, 0f, outDir.x);
-                        for (int j = -1; j <= 1; j++)
-                            puff(pos + outDir * 0.24f + sd * (0.3f * j) + Vector3.up * rf(-0.2f, -0.12f), rf(0.28f, 0.34f), rf(0.28f, 0.34f), j == 0 ? soft : cloud);
-                        puff(pos + outDir * 0.1f + Vector3.up * rf(-0.6f, -0.5f), 0.5f, 0.45f, shade);
-                        continue;
-                    }
-                    // الحافة اللي قدام (جهة الكاميرا) أصغر عشان ما تغطي الكاونترات
-                    bool front = dirs[d, 0] == 1;
-                    float big = front ? 0.75f : 1f;
-                    var side = new Vector3(outDir.z, 0f, outDir.x);
-                    for (int j = -1; j <= 1; j += 2)
-                        puff(pos + outDir * rf(0.45f, 0.6f) + side * (0.25f * j + rf(-0.1f, 0.1f)) + Vector3.up * rf(-0.12f, 0.02f), rf(0.6f, 0.8f) * big, rf(0.45f, 0.6f) * big, cloud);
-                    puff(pos + outDir * rf(0.65f, 0.85f) + Vector3.up * rf(-0.45f, -0.3f), rf(0.9f, 1.15f) * big, rf(0.6f, 0.75f) * big, soft);
-                    puff(pos + outDir * rf(0.5f, 0.7f) + Vector3.up * rf(-0.85f, -0.7f), rf(0.9f, 1.2f) * big, rf(0.6f, 0.8f) * big, shade);
+                    var size = outDir.x != 0f ? new Vector3(0.05f, 0.08f, 1f) : new Vector3(1f, 0.08f, 0.05f);
+                    Part(plat, PrimitiveType.Cube, pos + outDir * 0.49f + new Vector3(0f, -0.04f, 0f), size, rim);
+                    Part(plat, PrimitiveType.Cube, pos + outDir * 0.48f + new Vector3(0f, -0.62f, 0f), size + new Vector3(0f, 0.02f, 0f), rim);
                 }
             }
 
-        // ممشى غيمة قدام للزباين (كرات بس، بدون لوح)
+        // جسر ضوء قدام للزباين
         float zq = -R / 2f - 0.75f;
         float wx0 = -C / 2f - 8f, wx1 = C / 2f + 7f;
-        var wf = Block(root, "Floor_Walkway", new Vector3((wx0 + wx1) / 2f, -0.1f, zq - 0.35f), new Vector3(wx1 - wx0, 0.2f, 1.1f), cloud, false);
-        wf.GetComponent<Renderer>().enabled = false;
-        for (float x = wx0; x <= wx1; x += 0.65f)
-        {
-            puff(new Vector3(x + rf(-0.15f, 0.15f), rf(-0.17f, -0.13f), zq - 0.2f + rf(-0.08f, 0.08f)), rf(0.85f, 1f), rf(0.28f, 0.34f), cloud);
-            puff(new Vector3(x + rf(-0.15f, 0.15f), rf(-0.22f, -0.16f), zq - 0.75f + rf(-0.08f, 0.08f)), rf(0.7f, 0.85f), rf(0.28f, 0.34f), soft);
-            puff(new Vector3(x + rf(-0.2f, 0.2f), rf(-0.55f, -0.45f), zq - 0.5f), rf(1f, 1.2f), rf(0.45f, 0.6f), shade);
-        }
+        Block(root, "Floor_Walkway", new Vector3((wx0 + wx1) / 2f, -0.1f, zq - 0.35f), new Vector3(wx1 - wx0, 0.2f, 1.1f), bridge, false);
+        Part(plat, PrimitiveType.Cube, new Vector3((wx0 + wx1) / 2f, -0.02f, zq + 0.2f), new Vector3(wx1 - wx0, 0.04f, 0.05f), light);
+        Part(plat, PrimitiveType.Cube, new Vector3((wx0 + wx1) / 2f, -0.02f, zq - 0.9f), new Vector3(wx1 - wx0, 0.04f, 0.05f), light);
+        for (float x = wx0 + 0.5f; x <= wx1; x += 1.5f)
+            Part(plat, PrimitiveType.Cube, new Vector3(x, -0.03f, zq - 0.35f), new Vector3(0.5f, 0.03f, 0.08f), light);
 
         // جدران مخفية حول المطبخ
         Invisible(root, "Wall_Front (invisible)", new Vector3(0f, 1f, -R / 2f - 0.15f), new Vector3(C + 0.6f, 2f, 0.3f));

@@ -679,6 +679,8 @@ public class MainMenu : MonoBehaviour
 
     // ===== الأطوار في نفس الصفحة الرئيسية =====
     static int mode;
+    // الغرض: الطور الحالي (0 قصة، 2 أونلاين) عشان الكوكب يعرف وش يعرض.
+    public static int Mode { get { return mode; } }
     bool lobby;
     string lobbyCode;
 
@@ -699,6 +701,8 @@ public class MainMenu : MonoBehaviour
     // الغرض: تُعاد بناء الصفحة الرئيسية.
     void Rebuild()
     {
+        // لو المشهد تغير (مثلاً دخلنا مرحلة الأونلاين قبل ما يخلص الاتصال) ما نبني شي
+        if (this == null || root == null) return;
         if (modal != null) { Destroy(modal.gameObject); modal = null; }
         Destroy(root.gameObject);
         Build();
@@ -854,18 +858,7 @@ public class MainMenu : MonoBehaviour
     {
         int n = Skin3D.OnlineIds.Length;
         int mine = NetPlayer.MyLook;
-        // صورة كبيرة 3D للشخصية اللي اخترتها
-        var big = Panel(root, "MyChar", new Vector2(0f, 1f), new Vector2(548, -640), new Vector2(190, 236), new Color(1f, 1f, 1f, 0.18f));
-        big.pivot = new Vector2(0f, 1f);
-        var bri = new GameObject("Char3D", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
-        bri.transform.SetParent(big, false);
-        var br = bri.rectTransform;
-        br.anchorMin = Vector2.zero; br.anchorMax = Vector2.one; br.offsetMin = new Vector2(0, 26); br.offsetMax = Vector2.zero;
-        bri.texture = CharPreview.Get(4, mine);
-        bri.raycastTarget = false;
-        var bn = Label(big, Skin3D.OnlineNames[Mathf.Clamp(mine, 0, n - 1)], 18, Cream, TextAnchor.LowerCenter);
-        bn.rectTransform.offsetMin = new Vector2(0, 4);
-        big.GetComponent<Image>().color = Color.Lerp(Skin3D.OnlineColors[Mathf.Clamp(mine, 0, n - 1)], Color.clear, 0.25f);
+        // الشخصية اللي اخترتها تطلع كبيرة فوق الكوكب (MenuFun)، وهنا بس الأزرار
         for (int i = 0; i < n; i++)
         {
             int k = i;
@@ -873,9 +866,15 @@ public class MainMenu : MonoBehaviour
             if (!have) continue;
             Color c = Skin3D.OnlineColors[i];
             bool sel = i == mine;
-            Button(root, Skin3D.OnlineNames[i], new Vector2(110 + i * 85, sel ? -806 : -812), new Vector2(80, sel ? 70 : 58),
-                sel ? c : Color.Lerp(c, Color.white, 0.35f), new Color(0f, 0f, 0f, 0.18f), 13, () =>
-                { NetPlayer.MyLook = k; KitchenAudio.Play("click"); Rebuild(); });
+            // شخصية مأخوذة (وحدة ثانية بالغرفة لابستها) ما تنختار
+            bool taken = !sel && OnlineSession.InRoom && NetPlayer.LookTakenByOther(i);
+            var bt = Button(root, taken ? "TAKEN" : Skin3D.OnlineNames[i], new Vector2(110 + i * 85, sel ? -806 : -812), new Vector2(80, sel ? 70 : 58),
+                taken ? new Color(0.4f, 0.4f, 0.5f, 0.6f) : (sel ? c : Color.Lerp(c, Color.white, 0.35f)), new Color(0f, 0f, 0f, 0.18f), 13, () =>
+                {
+                    if (OnlineSession.InRoom && NetPlayer.LookTakenByOther(k)) { Toast("Another player already has this chef"); return; }
+                    NetPlayer.MyLook = k; KitchenAudio.Play("click"); Rebuild();
+                });
+            if (taken) { var bb = bt.GetComponent<UnityEngine.UI.Button>(); if (bb != null) bb.interactable = false; }
         }
     }
 

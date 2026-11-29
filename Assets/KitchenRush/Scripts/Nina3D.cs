@@ -50,7 +50,24 @@ public class Nina3D : MonoBehaviour
         DressCutscenes();
     }
 
-    static void OnScene(UnityEngine.SceneManagement.Scene s, UnityEngine.SceneManagement.LoadSceneMode m) { DressCutscenes(); }
+    static void OnScene(UnityEngine.SceneManagement.Scene s, UnityEngine.SceneManagement.LoadSceneMode m)
+    {
+        DressCutscenes();
+        // بعض الطباخات تبني شكلها بأول فريم، فنعيد بعد فريمين
+        new GameObject("Nina3D_Later").AddComponent<DressLater>();
+    }
+
+    // الغرض: يعيد تلبيس نينا بعد ما المشهد يكمل أول فريمين.
+    class DressLater : MonoBehaviour
+    {
+        System.Collections.IEnumerator Start()
+        {
+            yield return null;
+            yield return null;
+            DressCutscenes();
+            Destroy(gameObject);
+        }
+    }
 
     static void DressCutscenes()
     {
@@ -60,6 +77,37 @@ public class Nina3D : MonoBehaviour
             if (cs.nina == null) continue;
             var look = cs.nina.GetComponentInChildren<ChibiAnim>(true);
             Attach(look != null ? look.transform : cs.nina, look, look != null ? 1.2f : 1.2f * cs.nina.lossyScale.y);
+        }
+        // الطباخة نفسها لو كانت مطفية بمشهد قصة (مثل عيد الميلاد) ما يمديها تلبس نينا الـ 3D، فنلبسها هنا
+        var chefs = new System.Collections.Generic.List<Component>();
+        chefs.AddRange(FindObjectsByType<ChefController>(FindObjectsInactive.Include, FindObjectsSortMode.None));
+        foreach (var sk in FindObjectsByType<ChefSkin>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (sk.GetComponent<ChefController>() == null) chefs.Add(sk);
+        // بالأونلاين الطباخة تلبس الشخصية المختارة (NetPlayer)، فما نلمسها هنا
+        if (LevelData.Online >= 0) chefs.Clear();
+        foreach (var cc in chefs)
+        {
+            if (cc == null || cc.GetComponentInChildren<Nina3D>(true) != null || cc.GetComponentInChildren<Skin3D>(true) != null) continue;
+            var ch = cc.GetComponentInChildren<ChibiAnim>(true);
+            if (ch != null) { Attach(cc.transform, ch, 0f); continue; }
+            // الطباخة القديمة (شكل Visual) بدون ChibiAnim: نحط نينا الـ 3D بنفس طولها ونخفي القديم
+            var vis = cc.transform.Find("Visual");
+            if (vis == null) continue;
+            var rs = vis.GetComponentsInChildren<Renderer>(true);
+            if (rs.Length == 0) continue;
+            var b = rs[0].bounds;
+            foreach (var r in rs) b.Encapsulate(r.bounds);
+            var n = Attach(cc.transform, null, Mathf.Clamp(b.size.y, 0.8f, 1.6f));
+            if (n == null) continue;
+            foreach (var r in rs) r.enabled = false;
+        }
+        // أي نينا قديمة ثانية بالمشاهد تصير نينا الـ 3D
+        foreach (var a in FindObjectsByType<ChibiAnim>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (a == null || a.GetComponentInParent<ChefController>() != null) continue;
+            if (a.name.IndexOf("nina", System.StringComparison.OrdinalIgnoreCase) < 0 && (a.transform.parent == null || a.transform.parent.name.IndexOf("nina", System.StringComparison.OrdinalIgnoreCase) < 0)) continue;
+            if (a.GetComponentInChildren<Nina3D>(true) != null) continue;
+            Attach(a.transform, a, 1.2f);
         }
     }
 

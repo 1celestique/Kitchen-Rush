@@ -20,7 +20,7 @@ public class KitchenItem : MonoBehaviour
     public bool IsDrink { get { return ingredient == Ingredient.Coffee || ingredient == Ingredient.Matcha || ingredient == Ingredient.Milk || ingredient == Ingredient.Cereal; } }
 
     // الغرض: يُحدَّد هل يُضاف إليه الحليب.
-    public bool CanTakeMilk { get { return !milk && ((ingredient == Ingredient.Matcha && chopped) || ingredient == Ingredient.Cereal); } }
+    public bool CanTakeMilk { get { return !milk && (((ingredient == Ingredient.Matcha || ingredient == Ingredient.Coffee) && chopped) || ingredient == Ingredient.Cereal); } }
 
     // الغرض: يُحدَّد هل يُسلَّم بدون صحن.
     public bool Servable
@@ -41,6 +41,7 @@ public class KitchenItem : MonoBehaviour
         milk = true;
         if (ingredient == Ingredient.Cereal) SwapModel(processedPrefab, 0.36f);
         else if (ingredient == Ingredient.Matcha) Tint(new Color(0.85f, 1f, 0.72f));
+        else if (ingredient == Ingredient.Coffee) Tint(new Color(1f, 0.88f, 0.74f));
     }
 
     // الغرض: يُتحقَّق من مطابقة المشروب للوصفة.
@@ -183,9 +184,13 @@ public static class ItemFactory
     {
         var go = new GameObject("Item_" + ing);
         GameObject model;
+        // البيض والطحين والفراولة لها أشكال واقعية
+        bool real = false;
+        if (prefab == null) { var rf = RealFood.For(ing); if (rf != null) { prefab = rf; real = true; } }
         if (prefab != null)
         {
             model = Object.Instantiate(prefab);
+            model.SetActive(true);
         }
         else
         {
@@ -225,7 +230,7 @@ public static class ItemFactory
         if (prefab != null && item.GetBounds(out b))
         {
             float max = Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z));
-            if (max > 0.0001f) model.transform.localScale *= 0.38f / max;
+            if (max > 0.0001f) model.transform.localScale *= 0.38f / max * (real ? RealFood.Scale(ing) : 1f);
         }
         if (item.GetBounds(out b)) model.transform.position -= b.center - go.transform.position;
         return item;

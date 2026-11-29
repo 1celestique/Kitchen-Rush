@@ -58,6 +58,9 @@ public class MenuFun : MonoBehaviour
     Transform planet;
     float planetR, viewH;
     readonly List<Transform> orbiters = new List<Transform>();
+    readonly List<Transform> spinners = new List<Transform>();
+    int shownLook;
+    float ninaH;
     readonly List<float> orbitSpeed = new List<float>();
     readonly List<Transform> twinkles = new List<Transform>();
 
@@ -134,6 +137,20 @@ public class MenuFun : MonoBehaviour
             pivot.localRotation = Quaternion.Euler(Random.Range(-25f, 25f), i * 72f, Random.Range(-20f, 20f));
             float rad = planetR * Random.Range(2.1f, 3.3f);
             float sz = planetR * Random.Range(0.3f, 0.5f);
+            // أكل واقعي (طماطم، دونات، فراولة، برتقال، كب كيك) بدل الكرات
+            string real = names[i] == "Blueberry" ? "Strawberry" : names[i] == "Matcha" ? "Cupcake" : names[i];
+            var holder = new GameObject(names[i]).transform;
+            holder.SetParent(pivot, false);
+            holder.localPosition = new Vector3(rad, 0f, 0f);
+            holder.localRotation = Quaternion.Euler(Random.Range(-20f, 20f), Random.Range(0f, 360f), Random.Range(-15f, 15f));
+            if (RealFood.BuildDish(real, holder, sz * (real == "Donut" ? 1.5f : 1.15f)))
+            {
+                spinners.Add(holder);
+                orbiters.Add(pivot);
+                orbitSpeed.Add(Random.Range(12f, 26f) * (i % 2 == 0 ? 1f : -1f));
+                continue;
+            }
+            Destroy(holder.gameObject);
             var m = Glow(foodCols[i], 0.25f);
             var f = Ball(pivot, new Vector3(rad, 0f, 0f), Vector3.one * sz, m);
             f.name = names[i];
@@ -251,6 +268,7 @@ public class MenuFun : MonoBehaviour
             hold.rotation = Quaternion.LookRotation(tc.normalized);
             ninaAnim = Nina3D.Attach(hold, null, hp);
             if (ninaAnim == null) { Destroy(hold.gameObject); return; }
+            ninaH = hp;
             var cp = hold.gameObject.AddComponent<CapsuleCollider>();
             cp.height = hp; cp.radius = hp * 0.22f; cp.center = new Vector3(0f, hp * 0.5f, 0f);
             nina = hold;
@@ -279,6 +297,22 @@ public class MenuFun : MonoBehaviour
         cap.height = h; cap.radius = h * 0.22f; cap.center = new Vector3(0f, h * 0.5f, 0f);
         nina = holder;
         ninaBase = holder.position;
+    }
+
+    // الغرض: نبدل الشخصية اللي فوق الكوكب (نينا أو طباخة الأونلاين اللي اخترتها).
+    void SwapLook(int lk)
+    {
+        shownLook = lk;
+        foreach (Transform c in nina) Destroy(c.gameObject);
+        string id = lk > 0 && lk < Skin3D.OnlineIds.Length ? Skin3D.OnlineIds[lk] : "";
+        if (!string.IsNullOrEmpty(id) && Skin3D.Prefab(id) != null)
+        {
+            Skin3D.Attach(nina, null, id, ninaH);
+            ninaAnim = null;
+        }
+        else ninaAnim = Nina3D.Attach(nina, null, ninaH);
+        hopT = Time.unscaledTime;
+        KitchenAudio.Play("pickup", 0.6f);
     }
 
     // الغرض: فقاعة كلام فوق نينا.
@@ -328,6 +362,11 @@ public class MenuFun : MonoBehaviour
 
         AddBounceToButtons();
         Relayout();
+        // الأكل يلف حول نفسه شوي
+        foreach (var sp in spinners) if (sp != null) sp.Rotate(0f, 35f * Time.unscaledDeltaTime, 0f, Space.Self);
+        // بالأونلاين: الشخصية اللي اخترتها هي اللي تطلع فوق الكوكب
+        int wantLook = MainMenu.Mode == 2 ? NetPlayer.MyLook : 0;
+        if (nina != null && ninaH > 0f && wantLook != shownLook) SwapLook(wantLook);
         Restyle();
         AnimateOrbit();
         Clicks(mouse);

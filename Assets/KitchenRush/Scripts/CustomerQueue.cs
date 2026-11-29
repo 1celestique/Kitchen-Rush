@@ -37,7 +37,7 @@ public class CustomerQueue : MonoBehaviour
         if (om == null) return;
 
         foreach (var g in guests)
-            if (g.order != null && !om.orders.Contains(g.order)) { g.order = null; g.state = 3; }
+            if (g.order != null && !om.orders.Contains(g.order)) { if (g.order.angry) Angry(g); g.order = null; g.state = 3; }
 
         foreach (var o in om.orders)
         {
@@ -72,11 +72,40 @@ public class CustomerQueue : MonoBehaviour
             else
             {
                 g.state = 2;
+                // وصل للشباك: الحين يطلب (تطلع التذكرة ويبدأ الوقت)
+                if (g.order != null && !g.order.arrived) om.Arrive(g.order);
                 g.t.rotation = Quaternion.Slerp(g.t.rotation, Quaternion.identity, 1f - Mathf.Exp(-8f * dt));
                 if (g.ch != null) g.ch.mode = ChibiAnim.Mode.Idle;
                 else if (g.idle != null) Play(g, g.idle, true);
             }
         }
+    }
+
+    // الغرض: الزبون زعلان (انعطى طبق غلط): علامة حمرا فوق راسه وهو طالع.
+    void Angry(Guest g)
+    {
+        float h = 1.6f;
+        var rs = g.t.GetComponentsInChildren<Renderer>();
+        if (rs.Length > 0)
+        {
+            var b = rs[0].bounds;
+            foreach (var r in rs) b.Encapsulate(r.bounds);
+            h = b.max.y - g.t.position.y + 0.25f;
+        }
+        var tag = new GameObject("Angry");
+        tag.transform.SetParent(g.t, false);
+        tag.transform.position = g.t.position + Vector3.up * h;
+        var tm = tag.AddComponent<TextMesh>();
+        var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        if (font != null) { tm.font = font; tag.GetComponent<MeshRenderer>().sharedMaterial = font.material; }
+        tm.text = "!!";
+        tm.fontStyle = FontStyle.Bold;
+        tm.anchor = TextAnchor.MiddleCenter;
+        tm.characterSize = 0.09f;
+        tm.fontSize = 80;
+        tm.color = new Color(1f, 0.25f, 0.2f);
+        tag.AddComponent<FaceCamera>();
+        Destroy(tag, 2.5f);
     }
 
     // الغرض: يُختار وقفة عشوائية كل مرة يدخل الزبون.

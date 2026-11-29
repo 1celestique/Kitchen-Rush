@@ -239,9 +239,9 @@ public class KitchenHUD : MonoBehaviour
         for (int i = 0; i < 3; i++) starImgs[i].color = i < stars ? Gold : new Color(1f, 1f, 1f, 0.2f);
 
         var gone = new List<Order>();
-        foreach (var kv in tickets) if (!om.orders.Contains(kv.Key)) gone.Add(kv.Key);
+        foreach (var kv in tickets) if (!om.orders.Contains(kv.Key) || !kv.Key.arrived) gone.Add(kv.Key);
         foreach (var o in gone) { if (tickets[o] != null) Destroy(tickets[o].gameObject); tickets.Remove(o); }
-        foreach (var o in om.orders) if (!tickets.ContainsKey(o)) tickets[o] = MakeTicket(o);
+        foreach (var o in om.orders) if (o.arrived && !tickets.ContainsKey(o)) tickets[o] = MakeTicket(o);
         float want = tickets.Count >= 3 ? 0.78f : 1f;
         ticketRow.localScale = Vector3.one * Mathf.MoveTowards(ticketRow.localScale.x, want, Time.unscaledDeltaTime * 2f);
         foreach (var kv in tickets)
@@ -276,6 +276,7 @@ public class KitchenHUD : MonoBehaviour
     {
         string[] drink = null;
         if (r.name == "COFFEE") drink = new[] { "Take a cup from the cabinet", "Brew it at the coffee machine", "Serve it" };
+        else if (r.name == "CAFE LATTE") drink = new[] { "Take a cup from the cabinet", "Brew it at the coffee machine", "Add milk from the fridge", "Serve it" };
         else if (r.name == "MATCHA LATTE") drink = new[] { "Take matcha from the cabinet", "Pour hot water at the kettle", "Whisk it with the bamboo whisk", "Add milk from the fridge", "Serve it" };
         else if (r.name == "BIRTHDAY CAKE") drink = new[] { "Put flour + egg + milk in the bowl", "Hold [Space] to mix the batter", "Bake the batter in the oven", "Chop the strawberries", "Put cake + strawberries on a plate", "Serve it to the family" };
         else if (r.name == "CORNFLAKES") drink = new[] { "Take a bowl of cereal from the cabinet", "Pour milk on it at the fridge", "Serve the bowl" };

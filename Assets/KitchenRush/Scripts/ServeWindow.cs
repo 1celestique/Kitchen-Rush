@@ -31,7 +31,7 @@ public class ServeWindow : Station
                 }
                 var om2 = OrderManager.Instance;
                 if (om2 != null && om2.DeliverDrink(h)) { chef.Release(); Destroy(h.gameObject); }
-                else { KitchenHUD.Flash("No order wants this"); KitchenAudio.Play("wrong"); }
+                else { KitchenHUD.Flash("No customer is waiting yet"); KitchenAudio.Play("wrong"); }
                 return true;
             }
             KitchenHUD.Flash("Put it on a plate first");
@@ -44,7 +44,7 @@ public class ServeWindow : Station
             chef.Release();
             Destroy(p.gameObject);
         }
-        else { KitchenHUD.Flash(WrongReason(p)); KitchenAudio.Play("wrong"); }
+        else { KitchenHUD.Flash("No customer is waiting yet"); KitchenAudio.Play("wrong"); }
         return true;
     }
 
