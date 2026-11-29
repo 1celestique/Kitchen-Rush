@@ -299,7 +299,35 @@ public class MenuFun : MonoBehaviour
         ninaBase = holder.position;
     }
 
+    bool poster;
+
 #if UNITY_EDITOR
+    // الغرض: صورة قريبة لنينا والكوكب بدون أزرار (للأيقونة والغلاف).
+    IEnumerator Poster()
+    {
+        if (cam == null || planet == null) yield break;
+        poster = true;
+        string dir = "C:/Users/nin27/Downloads/Blue Orbit Art";
+        System.IO.Directory.CreateDirectory(dir);
+        var canvases = FindObjectsByType<Canvas>(FindObjectsInactive.Exclude);
+        foreach (var c in canvases) c.enabled = false;
+        var rot = cam.transform.rotation;
+        float fov = cam.fieldOfView;
+        Vector3 focus = planet.position + Vector3.up * planetR * 0.75f;
+        cam.transform.rotation = Quaternion.LookRotation(focus - cam.transform.position);
+        cam.fieldOfView = fov * 0.62f;
+        yield return new WaitForSecondsRealtime(1.5f);
+        yield return new WaitForEndOfFrame();
+        ScreenCapture.CaptureScreenshot(dir + "/poster.png", 4);
+        yield return null;
+        yield return null;
+        cam.transform.rotation = rot;
+        cam.fieldOfView = fov;
+        foreach (var c in canvases) if (c != null) c.enabled = true;
+        poster = false;
+        Debug.Log("Saved poster to " + dir);
+    }
+
     IEnumerator Shot(bool noUI)
     {
         string dir = "C:/Users/nin27/Downloads/Blue Orbit Art";
@@ -373,8 +401,9 @@ public class MenuFun : MonoBehaviour
         Vector2 n = new Vector2(mp.x / Mathf.Max(1, Screen.width) - 0.5f, mp.y / Mathf.Max(1, Screen.height) - 0.5f);
         look = Vector2.Lerp(look, n, 1f - Mathf.Exp(-4f * Time.unscaledDeltaTime));
 
+        if (poster) look = new Vector2(-0.18f, 0f);
         // الكاميرا تميل شوي مع الماوس
-        if (cam != null) cam.transform.rotation = camBase * Quaternion.Euler(-look.y * 3f, look.x * 4f, 0f);
+        if (cam != null && !poster) cam.transform.rotation = camBase * Quaternion.Euler(-look.y * 3f, look.x * 4f, 0f);
 
         AddBounceToButtons();
         Relayout();
@@ -382,6 +411,7 @@ public class MenuFun : MonoBehaviour
         // للمحرر بس: F12 صورة للقائمة كاملة، F11 صورة بدون الأزرار (للأيقونة والغلاف)
         var kbd = Keyboard.current;
         if (kbd != null && (kbd.f12Key.wasPressedThisFrame || kbd.f11Key.wasPressedThisFrame)) StartCoroutine(Shot(kbd.f11Key.wasPressedThisFrame));
+        if (kbd != null && kbd.f10Key.wasPressedThisFrame && !poster) StartCoroutine(Poster());
 #endif
         // الأكل يلف حول نفسه شوي
         foreach (var sp in spinners) if (sp != null) sp.Rotate(0f, 35f * Time.unscaledDeltaTime, 0f, Space.Self);
