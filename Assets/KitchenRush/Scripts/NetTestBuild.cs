@@ -1,5 +1,5 @@
 #if UNITY_EDITOR
-// build v73
+// build v74
 using System.IO;
 using System.Linq;
 using UnityEditor;
@@ -66,12 +66,17 @@ static class NetTestBuild
             PlayerSettings.productName = "Blue Orbit";
             AssetDatabase.ImportAsset(IconPath);
             var icon = AssetDatabase.LoadAssetAtPath<Texture2D>(IconPath);
-            if (icon != null) PlayerSettings.SetIcons(UnityEditor.Build.NamedBuildTarget.Unknown, new[] { icon }, IconKind.Any);
+            // بدون أيقونة مخصصة: الأيقونة تعدل ملف exe وتخرب توقيع Unity، وويندوز (Smart App Control) يمنعه
+            PlayerSettings.SetIcons(UnityEditor.Build.NamedBuildTarget.Unknown, new Texture2D[0], IconKind.Any);
+            icon = null;
             AssetDatabase.SaveAssets();
             var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
             string exe = "C:/Users/nin27/Downloads/Blue Orbit/Blue Orbit.exe";
             var report = BuildPipeline.BuildPlayer(scenes, exe, BuildTarget.StandaloneWindows64, BuildOptions.None);
-            Debug.Log("Blue Orbit final build: " + report.summary.result + " (" + report.summary.totalTime + ")" + (icon == null ? " - icon not found" : ""));
+            Debug.Log("Blue Orbit final build: " + report.summary.result + " (" + report.summary.totalTime + ")");
+            // نشغلها مرة للتأكد إن ويندوز يسمح لها
+            if (report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded)
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) });
         };
     }
 
