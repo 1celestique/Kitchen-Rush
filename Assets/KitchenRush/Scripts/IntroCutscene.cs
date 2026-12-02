@@ -353,7 +353,7 @@ public class IntroCutscene : MonoBehaviour
         var k = Keyboard.current;
         var m = Mouse.current;
         return (k != null && (k.enterKey.wasPressedThisFrame || k.spaceKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame))
-               || (m != null && m.leftButton.wasPressedThisFrame);
+               || (m != null && m.leftButton.wasPressedThisFrame) || TouchControls.Tapped;
     }
 
     // الغرض: يُنتقَل للمرحلة الأولى.

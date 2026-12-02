@@ -1,5 +1,5 @@
 #if UNITY_EDITOR
-// build v78
+// build v80
 using System.IO;
 using System.Linq;
 using UnityEditor;
@@ -77,6 +77,42 @@ static class NetTestBuild
             // نشغلها مرة للتأكد إن ويندوز يسمح لها
             if (report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded)
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) });
+        };
+    }
+
+    const string AndroidFlag = "Assets/KitchenRush/androidbuild.txt";
+
+    // الغرض: لو فيه ملف androidbuild.txt تنبني نسخة أندرويد (APK) بمجلد "Blue Orbit Android".
+    [InitializeOnLoadMethod]
+    static void WatchAndroid()
+    {
+        EditorApplication.delayCall += () =>
+        {
+            if (!File.Exists(AndroidFlag) || EditorApplication.isPlayingOrWillChangePlaymode) return;
+            AssetDatabase.DeleteAsset(AndroidFlag);
+            File.Delete(AndroidFlag);
+            var android = UnityEditor.Build.NamedBuildTarget.Android;
+            PlayerSettings.productName = "Blue Orbit";
+            PlayerSettings.companyName = "Nouf Alsharqi";
+            PlayerSettings.SetApplicationIdentifier(android, "com.noufalsharqi.blueorbit");
+            // اللعبة بالعرض بس
+            PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
+            PlayerSettings.allowedAutorotateToPortrait = false;
+            PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+            PlayerSettings.allowedAutorotateToLandscapeLeft = true;
+            PlayerSettings.allowedAutorotateToLandscapeRight = true;
+            // IL2CPP + ARM64: المطلوب لجوالات أندرويد الحديثة ولمتجر قوقل
+            PlayerSettings.SetScriptingBackend(android, ScriptingImplementation.IL2CPP);
+            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+            PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel25;
+            EditorUserBuildSettings.buildAppBundle = false;
+            AssetDatabase.SaveAssets();
+            var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
+            string apk = "C:/Users/nin27/Downloads/Blue Orbit Android/BlueOrbit.apk";
+            Directory.CreateDirectory(Path.GetDirectoryName(apk));
+            var report = BuildPipeline.BuildPlayer(scenes, apk, BuildTarget.Android, BuildOptions.None);
+            Debug.Log("Blue Orbit Android build: " + report.summary.result + " (" + report.summary.totalTime + ")");
+            File.WriteAllText("C:/Users/nin27/Downloads/Blue Orbit Android/build_result.txt", report.summary.result + "\n" + string.Join("\n", report.steps.SelectMany(s => s.messages).Where(m => m.type == LogType.Error || m.type == LogType.Exception).Select(m => m.content)));
         };
     }
 

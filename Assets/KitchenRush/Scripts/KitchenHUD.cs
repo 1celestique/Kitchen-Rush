@@ -48,6 +48,7 @@ public class KitchenHUD : MonoBehaviour
         I = g.AddComponent<KitchenHUD>();
         I.om = m;
         I.Build();
+        TouchControls.Ensure();
     }
 
     // الغرض: تُعرَض رسالة سريعة.
@@ -85,7 +86,7 @@ public class KitchenHUD : MonoBehaviour
     public static void Hint(Vector3 world, string text)
     {
         if (I == null || I.hintText == null) return;
-        I.hintText.text = text;
+        I.hintText.text = TouchControls.Words(text);
         I.hintWorld = world;
         I.hintFrame = Time.frameCount;
     }
@@ -94,7 +95,7 @@ public class KitchenHUD : MonoBehaviour
     public static void Caption(string speaker, string text, float hold = 2.2f)
     {
         if (I == null) return;
-        I.captions.Enqueue(new Line { speaker = speaker, text = text, hold = hold });
+        I.captions.Enqueue(new Line { speaker = speaker, text = TouchControls.Words(text), hold = hold });
     }
 
     public static bool CaptionsBusy { get { return I != null && (I.capActive || I.captions.Count > 0); } }
@@ -186,13 +187,15 @@ public class KitchenHUD : MonoBehaviour
         UIFonts.Apply(gameObject);
         // الصندوق يكبر على قد الكلام (بعد ما يتغير الخط) عشان ما ينقص اسم المرحلة من اليسار
         lp.sizeDelta = new Vector2(Mathf.Max(560f, lpt.preferredWidth + 80f), 56);
+        // بالجوال مكانه تحت عصا المشي، فنخفيه
+        if (TouchControls.Enabled) lp.gameObject.SetActive(false);
     }
 
     // الغرض: يُعرَض الكلام بالتتابع.
     void UpdateCaptions()
     {
         var k = UnityEngine.InputSystem.Keyboard.current;
-        bool skip = k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame);
+        bool skip = (k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)) || TouchControls.Tapped;
         if (!capActive && captions.Count > 0)
         {
             capLine = captions.Dequeue();
@@ -439,7 +442,7 @@ public class KitchenHUD : MonoBehaviour
         b.rectTransform.sizeDelta = new Vector2(860, 220);
         b.rectTransform.anchoredPosition = new Vector2(0, -190);
 
-        cardPress = Label(page, om != null && om.ended ? "Press [Enter] to continue" : "Press [Enter] to start", 26, new Color(0.55f, 0.48f, 0.42f), TextAnchor.MiddleCenter);
+        cardPress = Label(page, TouchControls.Words(om != null && om.ended ? "Press [Enter] to continue" : "Press [Enter] to start"), 26, new Color(0.55f, 0.48f, 0.42f), TextAnchor.MiddleCenter);
         cardPress.rectTransform.anchorMin = cardPress.rectTransform.anchorMax = new Vector2(0.5f, 0f);
         cardPress.rectTransform.sizeDelta = new Vector2(900, 50);
         cardPress.rectTransform.anchoredPosition = new Vector2(0, 50);
@@ -457,7 +460,7 @@ public class KitchenHUD : MonoBehaviour
         cardWait += Mathf.Min(Time.unscaledDeltaTime, 0.05f);
         if (cardWait < 0.6f) return;
         var k = UnityEngine.InputSystem.Keyboard.current;
-        bool go = k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame || k.spaceKey.wasPressedThisFrame);
+        bool go = (k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame || k.spaceKey.wasPressedThisFrame)) || TouchControls.Tapped;
         if (!go) return;
         card.gameObject.SetActive(false);
         CardClosedFrame = Time.frameCount;
@@ -680,7 +683,7 @@ public class KitchenHUD : MonoBehaviour
             st.rectTransform.sizeDelta = new Vector2(680, 110);
             st.rectTransform.anchoredPosition = new Vector2(56, y - 36);
         }
-        var close = Label(card, "Press [H] to close", 20, new Color(0.5f, 0.45f, 0.4f), TextAnchor.MiddleCenter);
+        var close = Label(card, TouchControls.Words("Press [H] to close"), 20, new Color(0.5f, 0.45f, 0.4f), TextAnchor.MiddleCenter);
         close.rectTransform.anchorMin = close.rectTransform.anchorMax = new Vector2(0.5f, 0f);
         close.rectTransform.sizeDelta = new Vector2(600, 40);
         close.rectTransform.anchoredPosition = new Vector2(0, 30);

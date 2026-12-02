@@ -268,6 +268,13 @@ public class OrderManager : MonoBehaviour
         }
 
         if (Application.isEditor && k != null && k.f9Key.wasPressedThisFrame) DemoDirector.BeginLevel();
+        // F4 بالمحرر: تطلع/تختفي أزرار اللمس عشان نجربها بالماوس
+        if (Application.isEditor && k != null && k.f4Key.wasPressedThisFrame)
+        {
+            TouchControls.ForceShow = !TouchControls.ForceShow;
+            if (TouchControls.ForceShow) TouchControls.Ensure();
+            else if (TouchControls.I != null) Destroy(TouchControls.I.gameObject);
+        }
         // للتجربة بالمحرر بس: F10 يسلّم أول طلب صح، F11 يسلّم طبق غلط
         if (Application.isEditor && k != null && (k.f10Key.wasPressedThisFrame || k.f11Key.wasPressedThisFrame))
         {

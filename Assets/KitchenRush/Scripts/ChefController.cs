@@ -108,6 +108,8 @@ public class ChefController : MonoBehaviour
             if (k.dKey.isPressed) input.x += 1f;
             if (k.aKey.isPressed) input.x -= 1f;
         }
+        // لمس الجوال: عصا المشي
+        if (!BotMode && isActive && TouchControls.Enabled) { input.x += TouchControls.Move.x; input.z += TouchControls.Move.y; }
         input = Vector3.ClampMagnitude(input, 1f);
 
         var cam = Camera.main;
@@ -118,7 +120,7 @@ public class ChefController : MonoBehaviour
         moveVel = Vector3.MoveTowards(moveVel, target, rate * dt);
 
         cooldownT -= dt;
-        if (isActive && k != null && k.leftShiftKey.wasPressedThisFrame && cooldownT <= 0f)
+        if (isActive && ((k != null && k.leftShiftKey.wasPressedThisFrame) || TouchControls.TakeDash()) && cooldownT <= 0f)
         {
             dashT = dashTime;
             cooldownT = dashCooldown;
@@ -143,7 +145,7 @@ public class ChefController : MonoBehaviour
         if (face.sqrMagnitude > 0.01f)
             transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(face), 1f - Mathf.Exp(-turnSharpness * dt));
 
-        bool ePressed = BotMode ? botInteract : (k != null && k.eKey.wasPressedThisFrame);
+        bool ePressed = BotMode ? botInteract : ((k != null && k.eKey.wasPressedThisFrame) || (isActive && TouchControls.TakeGrab()));
         botInteract = false;
         if (isActive && ePressed) Interact();
 
@@ -151,7 +153,7 @@ public class ChefController : MonoBehaviour
         if (isActive)
         {
             var front = FindStation();
-            bool workKey = BotMode ? botWork : (k != null && k.spaceKey.isPressed);
+            bool workKey = BotMode ? botWork : ((k != null && k.spaceKey.isPressed) || TouchControls.Work);
             if (front != null && workKey && held == null) front.Work(this, dt);
             string hint = front != null ? front.Hint(this) : null;
             if (hint != null && workT <= 0f) KitchenHUD.Hint(transform.position + Vector3.up * 2.5f, hint);
