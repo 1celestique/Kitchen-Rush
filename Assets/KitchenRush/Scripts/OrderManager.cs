@@ -239,6 +239,8 @@ public class OrderManager : MonoBehaviour
     // الغرض: يُحدَّث الوقت والطلبات وتُقرَأ أزرار الإيقاف والوصفات.
     void Update()
     {
+        // وقت الإعلان اللعبة واقفة
+        if (Ads.Busy) return;
         // أونلاين: النقاط والوقت مشتركين للفريق كله
         if (NetPlayer.TeamActive && !mealMode && SyncTeam()) return;
         var k = Keyboard.current;
@@ -268,6 +270,8 @@ public class OrderManager : MonoBehaviour
         }
 
         if (Application.isEditor && k != null && k.f9Key.wasPressedThisFrame) DemoDirector.BeginLevel();
+        // F3 بالمحرر: الوقت يخلص على طول (لتجربة إعلان المكافأة)
+        if (Application.isEditor && k != null && k.f3Key.wasPressedThisFrame && !mealMode) timeLeft = Mathf.Min(timeLeft, 2f);
         // F4 بالمحرر: تطلع/تختفي أزرار اللمس عشان نجربها بالماوس
         if (Application.isEditor && k != null && k.f4Key.wasPressedThisFrame)
         {
@@ -312,7 +316,23 @@ public class OrderManager : MonoBehaviour
             if (TeamHost) NetPlayer.Broadcast(NetPlayer.LocalId, "RUSH HOUR!  Orders come faster", true);
         }
         if (!saidHurry && timeLeft < 30f) { saidHurry = true; KitchenHUD.Caption(speaker, hurryLine, 1.8f); }
-        if (timeLeft <= 0f) { timeLeft = 0f; End(); return; }
+        if (timeLeft <= 0f)
+        {
+            timeLeft = 0f;
+            // إعلان بمكافأة: مرة وحدة بكل مرحلة "شوفي إعلان وخذي وقت زيادة"
+            if (!continueUsed && Ads.CanOfferContinue)
+            {
+                continueUsed = true;
+                Ads.OfferContinue(ok =>
+                {
+                    if (ok) { timeLeft = AdsConfig.Get().continueExtraSeconds; saidHurry = false; KitchenHUD.Flash("+" + AdsConfig.Get().continueExtraSeconds + " SECONDS!", new Color(0.5f, 1f, 0.7f)); }
+                    else End();
+                });
+                return;
+            }
+            End();
+            return;
+        }
 
         for (int i = orders.Count - 1; i >= 0; i--)
         {
@@ -593,9 +613,12 @@ public class OrderManager : MonoBehaviour
     }
 
     // الغرض: تُنهى المرحلة وتُحفَظ النجوم وتُعرَض النتيجة.
+    bool continueUsed, adDone;
+
     void End()
     {
         ended = true;
+        Ads.LevelDone();
         orders.Clear();
         bool firstClear = LevelData.Current >= 0 && LevelData.IsChapterFinal && Stars > 0 && LevelData.Stars(LevelData.Current) == 0;
         if (LevelData.Current >= 0 || LevelData.Online >= 0) LevelData.SaveStars(Stars);
@@ -649,6 +672,8 @@ public class OrderManager : MonoBehaviour
     public void Retry()
     {
         if (LevelData.Online >= 0) { OnlineSession.BackToLobby(); return; }
+        // إعلان بملء الشاشة لو جا دوره، وبعده نكمل
+        if (!adDone && Ads.MaybeInterstitial(() => { adDone = true; Retry(); })) return;
         Time.timeScale = 1f;
         SceneManager.LoadScene(SceneManager.GetActiveScene().name);
     }
@@ -658,6 +683,7 @@ public class OrderManager : MonoBehaviour
     {
         if (LevelData.Online >= 0) { OnlineSession.BackToLobby(); return; }
         if (Stars == 0) { KitchenHUD.Flash("Get at least 1 star to unlock the next level", new Color(1f, 0.6f, 0.5f)); KitchenAudio.Play("wrong"); return; }
+        if (!adDone && Ads.MaybeInterstitial(() => { adDone = true; Next(); })) return;
         Time.timeScale = 1f;
         if (LevelData.Current >= 0)
         {
@@ -676,6 +702,7 @@ public class OrderManager : MonoBehaviour
     public void GoToMenu()
     {
         if (LevelData.Online >= 0) { OnlineSession.BackToLobby(); return; }
+        if (ended && !adDone && Ads.MaybeInterstitial(() => { adDone = true; GoToMenu(); })) return;
         Time.timeScale = 1f;
         if (SceneManager.sceneCountInBuildSettings > 0 && SceneManager.GetActiveScene().buildIndex != 0) SceneManager.LoadScene(0);
         else Retry();
