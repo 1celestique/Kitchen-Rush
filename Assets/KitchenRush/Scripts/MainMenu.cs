@@ -58,7 +58,8 @@ public class MainMenu : MonoBehaviour
             string[] names = { "", "", "The Food Truck", "The Restaurant" };
             if (started) Toast("New chapter unlocked: " + names[Mathf.Clamp(newCh, 0, 3)] + "!", true);
         }
-        if (!started) BuildStart();
+        // شاشة "اضغط أي زر" القديمة انشالت: القائمة الجديدة تطلع على طول
+        started = true;
     }
 
     static bool started;
@@ -187,7 +188,8 @@ public class MainMenu : MonoBehaviour
         var kd = Keyboard.current;
         // غرفة الأونلاين تتحدث لما يدخل أو يطلع أحد
         if (mode == 2 && lobby && root != null && (OnlineSession.PlayerCount != shownPlayers || LooksKey() != shownLooks)) Rebuild();
-        if (kd != null && kd.f9Key.wasPressedThisFrame) DemoDirector.Begin();
+        // بوت التجربة (F9) للمحرر بس، ما يشتغل في نسخة اللاعبين
+        if (Application.isEditor && kd != null && kd.f9Key.wasPressedThisFrame) DemoDirector.Begin();
         if (Application.isEditor && kd != null && kd.f8Key.wasPressedThisFrame && startScreen == null)
         {
             LevelData.UnlockAll = !LevelData.UnlockAll;
@@ -417,11 +419,6 @@ public class MainMenu : MonoBehaviour
             rx -= widths[i] + 12;
         }
 
-        var credit = Panel(root, "Credit", new Vector2(0.5f, 0f), new Vector2(0, 30), new Vector2(560, 50), new Color(0.1f, 0.07f, 0.06f, 0.6f));
-        credit.pivot = new Vector2(0.5f, 0f);
-        var ct = Label(credit, "A game by  <b>Nouf Alsharqi</b>   ·   © 2026", 22, new Color(1f, 1f, 1f, 0.92f), TextAnchor.MiddleCenter);
-        ct.fontStyle = FontStyle.Normal;
-        ct.supportRichText = true;
         UIFonts.Apply(root.gameObject);
     }
 

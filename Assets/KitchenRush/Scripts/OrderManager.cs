@@ -222,7 +222,8 @@ public class OrderManager : MonoBehaviour
             introCaptions = lines.ToArray();
             levelTitle = levelTitle + "  ·  " + mealName.ToUpper();
         }
-        timeLeft = levelTime;
+        // وجبة الأم وقتها يعد من صفر، فما نبي يطلع 03:00 قبل البداية
+        timeLeft = mealMode ? 0f : levelTime;
         spawnT = firstOrderDelay;
         queue = FindAnyObjectByType<CustomerQueue>();
         KitchenHUD.Ensure(this);

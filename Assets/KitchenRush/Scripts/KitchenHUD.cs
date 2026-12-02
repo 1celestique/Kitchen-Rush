@@ -160,7 +160,7 @@ public class KitchenHUD : MonoBehaviour
 
         var lp = Panel(root, "Level", new Vector2(0f, 0f), Vector2.zero, new Vector2(560, 56), Dark);
         lp.pivot = new Vector2(0f, 0f); lp.anchoredPosition = new Vector2(28, 24);
-        Label(lp, om.levelTitle + "    [H] Recipes", 22, Color.white, TextAnchor.MiddleCenter);
+        var lpt = Label(lp, om.levelTitle + "    [H] Recipes", 22, Color.white, TextAnchor.MiddleCenter);
 
         flashText = Label(root, "", 38, Color.white, TextAnchor.MiddleCenter);
         var fr = flashText.rectTransform;
@@ -184,6 +184,8 @@ public class KitchenHUD : MonoBehaviour
         capText.rectTransform.sizeDelta = new Vector2(-60, -16);
         capPanel.gameObject.SetActive(false);
         UIFonts.Apply(gameObject);
+        // الصندوق يكبر على قد الكلام (بعد ما يتغير الخط) عشان ما ينقص اسم المرحلة من اليسار
+        lp.sizeDelta = new Vector2(Mathf.Max(560f, lpt.preferredWidth + 80f), 56);
     }
 
     // الغرض: يُعرَض الكلام بالتتابع.
