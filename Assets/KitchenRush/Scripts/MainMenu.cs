@@ -215,7 +215,7 @@ public class MainMenu : MonoBehaviour
         }
         if (preview != null)
             preview.rotation = Quaternion.Euler(0f, baseYaw + Mathf.Sin(Time.time * 0.6f) * 22f, 0f);
-        if (title != null) title.anchoredPosition = new Vector2(title.anchorMin.x > 0.5f ? 110 - MenuFun.ColumnRight : 110, -70 + Mathf.Sin(Time.time * 1.6f) * 5f);
+        if (title != null) title.anchoredPosition = new Vector2(title.anchorMin.x > 0.5f ? 110 - MenuFun.ColumnRight : 110, titleY + Mathf.Sin(Time.time * 1.6f) * 5f);
     }
 
     // الغرض: تُشغَّل القصة.
@@ -419,7 +419,109 @@ public class MainMenu : MonoBehaviour
             rx -= widths[i] + 12;
         }
 
+        if (GlassLayout) GlassRelayout();
         UIFonts.Apply(root.gameObject);
+    }
+
+    // ===== نسخة التجربة (مشهد MenuTest بس): ترتيب جديد لليسار =====
+    // العنوان بالنص فوق، تحته أزرار القصة/الأونلاين كشريط واحد، وكل شي داخل كرت زجاجي كحلي بإطار ذهبي.
+    static bool GlassLayout { get { return SceneManager.GetActiveScene().name == "MenuTest"; } }
+
+    static readonly Color GlassGold = new Color(1f, 0.83f, 0.52f);
+    static Sprite frameSprite;
+    float titleY = -70f;
+
+    // الغرض: صورة إطار (حدود بس، النص فاضي) بزوايا دائرية.
+    static Sprite MakeFrame(int size, int radius, float width)
+    {
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        float h = size * 0.5f;
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float px = Mathf.Abs(x + 0.5f - h) - (h - radius), py = Mathf.Abs(y + 0.5f - h) - (h - radius);
+                float d = new Vector2(Mathf.Max(px, 0f), Mathf.Max(py, 0f)).magnitude + Mathf.Min(Mathf.Max(px, py), 0f) - radius;
+                float a = Mathf.Clamp01(0.5f - d) * Mathf.Clamp01(d + width + 0.5f);
+                tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+            }
+        tex.Apply();
+        return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(radius, radius, radius, radius));
+    }
+
+    void GlassRelayout()
+    {
+        const float colX = 110f, colW = 420f, dy = -50f;
+        // نحسب طول العمود، وبعدين ننزله بحيث الكرت يصير بنص الشاشة تقريباً
+        float bottom0 = -600f;
+        var col = new System.Collections.Generic.List<RectTransform>();
+        foreach (Transform c in root)
+        {
+            var rt = c as RectTransform;
+            if (rt == null || rt == title) continue;
+            if (rt.anchorMin == new Vector2(0f, 1f) && rt.anchorMax == new Vector2(0f, 1f))
+            {
+                col.Add(rt);
+                if (c.gameObject.activeSelf) bottom0 = Mathf.Min(bottom0, rt.anchoredPosition.y - rt.sizeDelta.y * rt.pivot.y);
+            }
+        }
+        float cardH = -dy - bottom0 + 20f;
+        float shift = Mathf.Max(0f, (1080f - cardH) * 0.5f - 44f);
+        foreach (var rt in col) rt.anchoredPosition += new Vector2(0f, dy - shift);
+        titleY = -70f - shift;
+        // الكرت الزجاجي ورا العمود (طوله على قد اللي فيه)
+        float top = -44f - shift;
+        var card = Panel(root, "GlassCard", new Vector2(0f, 1f), new Vector2(colX - 34f, top), new Vector2(colW + 68f, cardH), new Color(0.09f, 0.1f, 0.24f, 0.55f));
+        card.pivot = new Vector2(0f, 1f);
+        card.GetComponent<Image>().raycastTarget = false;
+        card.SetSiblingIndex(1);
+        // إطار ذهبي رفيع حوالين الكرت
+        if (frameSprite == null) frameSprite = MakeFrame(64, 24, 2.5f);
+        var fr = new GameObject("GoldFrame", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+        fr.transform.SetParent(card, false);
+        fr.rectTransform.anchorMin = Vector2.zero; fr.rectTransform.anchorMax = Vector2.one; fr.rectTransform.sizeDelta = Vector2.zero;
+        fr.sprite = frameSprite; fr.type = Image.Type.Sliced;
+        fr.color = new Color(GlassGold.r, GlassGold.g, GlassGold.b, 0.7f);
+        fr.raycastTarget = false;
+        // خط ذهبي رفيع يفصل العنوان عن الأزرار
+        var line = Panel(card, "GoldLine", new Vector2(0.5f, 1f), new Vector2(0f, -340f), new Vector2(colW - 40f, 3f), new Color(GlassGold.r, GlassGold.g, GlassGold.b, 0.5f));
+        line.GetComponent<Image>().sprite = null; line.GetComponent<Image>().raycastTarget = false;
+        // نجمة صغيرة بنص الخط
+        var st = Img(card, star, GlassGold);
+        st.rectTransform.anchorMin = st.rectTransform.anchorMax = new Vector2(0.5f, 1f);
+        st.rectTransform.sizeDelta = new Vector2(26f, 26f);
+        st.rectTransform.anchoredPosition = new Vector2(0f, -340f);
+
+        // العنوان: بالنص وأصغر شوي
+        title.sizeDelta = new Vector2(colW, 300f);
+        Text t1 = null, t2 = null;
+        var tabs = new System.Collections.Generic.List<RectTransform>();
+        foreach (Transform c in title)
+        {
+            var tx = c.GetComponent<Text>();
+            if (tx != null) { if (t1 == null) t1 = tx; else if (t2 == null) t2 = tx; }
+            else if (c.GetComponent<UnityEngine.UI.Button>() != null) tabs.Add((RectTransform)c);
+        }
+        if (t1 != null)
+        {
+            t1.fontSize = 70; t1.alignment = TextAnchor.UpperCenter;
+            t1.rectTransform.offsetMin = new Vector2(0f, 0f); t1.rectTransform.offsetMax = new Vector2(0f, -6f);
+        }
+        if (t2 != null)
+        {
+            t2.fontSize = 88; t2.alignment = TextAnchor.UpperCenter;
+            t2.rectTransform.offsetMin = new Vector2(0f, 0f); t2.rectTransform.offsetMax = new Vector2(0f, -78f);
+        }
+        // شريط القصة/الأونلاين: قطعة وحدة مقسومة نصين
+        var bar = Panel(title, "TabBar", new Vector2(0f, 1f), new Vector2(0f, -226f), new Vector2(colW, 62f), new Color(1f, 1f, 1f, 0.1f));
+        bar.pivot = new Vector2(0f, 1f);
+        bar.GetComponent<Image>().raycastTarget = false;
+        bar.SetAsFirstSibling();
+        for (int i = 0; i < tabs.Count; i++)
+        {
+            tabs[i].anchoredPosition = new Vector2(5f + i * (colW * 0.5f), -231f);
+            tabs[i].sizeDelta = new Vector2(colW * 0.5f - 10f, 52f);
+        }
     }
 
     RectTransform modal;
