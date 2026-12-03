@@ -661,7 +661,6 @@ public class MenuFun : MonoBehaviour
         int wantLook = MainMenu.Mode == 2 ? NetPlayer.MyLook : 0;
         if (nina != null && ninaH > 0f && wantLook != shownLook) SwapLook(wantLook);
         Restyle();
-        if (glass) CartoonUI();
         AnimateOrbit();
         Clicks(mouse);
         AnimateNina();
