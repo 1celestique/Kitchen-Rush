@@ -496,7 +496,8 @@ public class MenuFun : MonoBehaviour
         string id = lk > 0 && lk < Skin3D.OnlineIds.Length ? Skin3D.OnlineIds[lk] : "";
         if (!string.IsNullOrEmpty(id) && Skin3D.Prefab(id) != null)
         {
-            Skin3D.Attach(nina, null, id, ninaH);
+            // داخل الكوكب الزجاجي نصغر الشخصيات شوي عشان راسها ما يطلع من الزجاج
+            Skin3D.Attach(nina, null, id, glass ? planetR * 1.15f : ninaH);
             ninaAnim = null;
         }
         else ninaAnim = Nina3D.Attach(nina, null, ninaH);
@@ -585,17 +586,28 @@ public class MenuFun : MonoBehaviour
         }
     }
 
-    // الغرض: نينا تطالع الماوس، وتنط وتلف لا ضغطتي عليها.
+    // الغرض: نينا تطالع الماوس، ولا ضغطتي عليها (او غيرتي الشخصية) تنط نطة مطاطية بدل اللفة:
+    // تنضغط شوي، تنط وتتمدد، وتنزل وتنضغط مرة ثانية.
     void AnimateNina()
     {
         if (nina == null || cam == null) return;
         var to = cam.transform.position - ninaBase; to.y = 0f;
         float yaw = Quaternion.LookRotation(to.normalized).eulerAngles.y + look.x * 50f;
         float t = Time.unscaledTime - hopT;
-        float hop = t < 0.6f ? Mathf.Sin(t / 0.6f * Mathf.PI) * Nina3D.LastHeight * 0.25f : 0f;
-        if (t < 0.6f) spin = Mathf.Lerp(0f, 360f, t / 0.6f); else spin = 0f;
+        // داخل الكوكب الزجاجي النطة اقصر عشان ما تطلع برا الكورة
+        float jump = Nina3D.LastHeight * (glass ? 0.1f : 0.25f);
+        float hop = 0f, sq = 0f;
+        if (t >= 0f && t < 0.1f) sq = Mathf.Sin(t / 0.1f * Mathf.PI) * 0.14f;                       // تنضغط قبل النطة
+        else if (t >= 0.1f && t < 0.6f)
+        {
+            float k = Mathf.Sin((t - 0.1f) / 0.5f * Mathf.PI);
+            hop = k * jump;                                                                          // فوق
+            sq = -k * 0.08f;                                                                         // تتمدد بالهوا
+        }
+        else if (t >= 0.6f && t < 0.75f) sq = Mathf.Sin((t - 0.6f) / 0.15f * Mathf.PI) * 0.1f;       // تنزل وتنضغط
         nina.position = ninaBase + Vector3.up * hop;
-        nina.rotation = Quaternion.Slerp(nina.rotation, Quaternion.Euler(0f, yaw + spin, 0f), t < 0.6f ? 1f : 1f - Mathf.Exp(-6f * Time.unscaledDeltaTime));
+        nina.localScale = new Vector3(1f + sq * 0.6f, 1f - sq, 1f + sq * 0.6f);
+        nina.rotation = Quaternion.Slerp(nina.rotation, Quaternion.Euler(0f, yaw, 0f), 1f - Mathf.Exp(-6f * Time.unscaledDeltaTime));
     }
 
     // الغرض: الضغط على نينا أو على أغراض الطاولة.
