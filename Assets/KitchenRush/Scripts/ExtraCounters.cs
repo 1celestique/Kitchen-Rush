@@ -37,9 +37,17 @@ public class ExtraCounters : MonoBehaviour
             zMin = Mathf.Min(zMin, st.transform.position.z); zMax = Mathf.Max(zMax, st.transform.position.z);
             if (st.GetType() == typeof(Station) && st.name.StartsWith("Counter")) plain.Add(st);
         }
+        OpenPath(all, zMin, zMax);
         if (plain.Count >= Want || plain.Count == 0) yield break;
         int added = 0;
-        var frontier = new List<Station>(plain);
+        var template = plain[0];
+        // نبدأ من أي شي على الصف اللي قدام أو اللي ورا (مو بس الطاولات الفاضية)
+        var frontier = new List<Station>();
+        foreach (var st in FindObjectsByType<Station>(FindObjectsInactive.Exclude))
+        {
+            float z = st.transform.position.z;
+            if (Mathf.Abs(z - zMin) < 0.3f || Mathf.Abs(z - zMax) < 0.3f) frontier.Add(st);
+        }
         while (added < MaxAdd && frontier.Count > 0)
         {
             var next = new List<Station>();
@@ -53,7 +61,7 @@ public class ExtraCounters : MonoBehaviour
                     if (added >= MaxAdd) break;
                     var q = p + new Vector3(dx, 0f, 0f);
                     if (!Free(q)) continue;
-                    var c = Instantiate(st.gameObject, q, st.transform.rotation, st.transform.parent);
+                    var c = Instantiate(template.gameObject, q, st.transform.rotation, template.transform.parent);
                     c.name = "Counter_Extra";
                     var cs = c.GetComponent<Station>();
                     cs.item = null;
@@ -66,6 +74,48 @@ public class ExtraCounters : MonoBehaviour
             frontier = next;
         }
         if (added > 0) Debug.Log("Extra counters added: " + added);
+    }
+
+    // الغرض: لو الجزيرة اللي بالنص لاصقة بطاولة الأكل وسكرت الطريق (نينا ما تقدر تروح للصف اللي قدام)،
+    // ننقل آخر قطعة من الجزيرة للصف اللي قدام عشان ينفتح ممر.
+    void OpenPath(Station[] all, float zMin, float zMax)
+    {
+        var table = GameObject.Find("DiningTable");
+        if (table == null) return;
+        float zMid = (zMin + zMax) * 0.5f;
+        Station end = null;
+        foreach (var st in all)
+        {
+            var p = st.transform.position;
+            if (Mathf.Abs(p.z - zMid) > 0.3f) continue;
+            if (end == null || p.x > end.transform.position.x) end = st;
+        }
+        if (end == null) return;
+        Vector3 e = end.transform.position;
+        // كم المسافة الفاضية يمين آخر قطعة؟
+        float gap = 0f;
+        for (float x = 0.55f; x < 1.6f; x += 0.1f)
+        {
+            if (Physics.CheckBox(e + new Vector3(x, 0.5f, 0f), new Vector3(0.04f, 0.35f, 0.45f), Quaternion.identity, ~0, QueryTriggerInteraction.Ignore)) break;
+            gap = x - 0.5f;
+        }
+        if (gap >= 0.8f) return;
+        // أقرب مكان فاضي بالصف اللي قدام (من اليمين لليسار حول مكانها)
+        Station front = null;
+        foreach (var st in all)
+            if (Mathf.Abs(st.transform.position.z - zMin) < 0.3f && (front == null || st.transform.position.x > front.transform.position.x)) front = st;
+        if (front == null) return;
+        Vector3 f = front.transform.position;
+        for (int i = 1; i <= 4; i++)
+        {
+            var q = f + new Vector3(i, 0f, 0f);
+            if (!Free(q)) continue;
+            end.transform.position = q;
+            end.transform.rotation = front.transform.rotation;
+            Physics.SyncTransforms();
+            Debug.Log("Opened a path: moved " + end.name + " to the front row");
+            return;
+        }
     }
 
     // الغرض: هل المكان فاضي وفيه أرضية؟

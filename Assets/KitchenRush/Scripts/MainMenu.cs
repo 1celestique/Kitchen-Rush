@@ -934,16 +934,42 @@ public class MainMenu : MonoBehaviour
 
 
     // الغرض: تُعرَض نافذة طريقة اللعب.
-    void ShowHowTo()
+    void ShowHowTo() { ShowHowTo(-1); }
+
+    // الغرض: طريقة اللعب، وفوقها 3 أزرار تختارين منها: كيبورد، يد تحكم، جوال.
+    // أول ما تنفتح تختار لحالها الطريقة اللي تلعبين فيها الحين.
+    void ShowHowTo(int tab)
     {
-        var c = OpenModal("HOW TO PLAY", 700);
-        Body(c, "<b>1.</b>  Check the order tickets at the top left.\n" +
-                "<b>2.</b>  Grab ingredients from the crates with <b>[E]</b>.\n" +
-                "<b>3.</b>  Chop them on the cutting board: hold <b>[Space]</b>.\n" +
-                "<b>4.</b>  Put raw meat on the grill. Take it off when it's brown, before it burns!\n" +
-                "<b>5.</b>  Take a plate and put everything on it with <b>[E]</b>.\n" +
-                "<b>6.</b>  Serve it before the ticket runs out. Faster = more points!\n\n" +
-                "<color=#E0607E><b>Move</b></color> WASD    <color=#E0607E><b>Dash</b></color> Shift    <color=#E0607E><b>Recipes</b></color> H    <color=#E0607E><b>Trash</b></color> drop it in the bin", 150);
+        if (tab < 0) tab = Pad.Active ? 1 : (TouchControls.Enabled ? 2 : 0);
+        var c = OpenModal("HOW TO PLAY", 760);
+        string[] names = { "Keyboard", "Controller", "Mobile" };
+        for (int i = 0; i < 3; i++)
+        {
+            int k = i;
+            bool on = i == tab;
+            var b = Button(c, names[i], new Vector2(85 + i * 250, -140), new Vector2(230, 58), on ? Pink : new Color(0.3f, 0.32f, 0.62f), new Color(0f, 0f, 0f, 0.2f), 24, () => ShowHowTo(k));
+            if (!on) b.GetChild(0).GetComponent<Text>().color = new Color(1f, 1f, 1f, 0.75f);
+        }
+        // أسماء الأزرار حسب الطريقة
+        string grab = tab == 1 ? "<b>[X]</b>" : tab == 2 ? "<b>GRAB</b>" : "<b>[E]</b>";
+        string chop = tab == 1 ? "hold <b>[Square]</b>" : tab == 2 ? "hold <b>CHOP</b>" : "hold <b>[Space]</b>";
+        string steps =
+            "<b>1.</b>  Check the order tickets at the top left.\n" +
+            "<b>2.</b>  Grab ingredients from the crates with " + grab + ".\n" +
+            "<b>3.</b>  Chop them on the cutting board: " + chop + ".\n" +
+            "<b>4.</b>  Cook on the grill. Take it off when it's ready, before it burns!\n" +
+            "<b>5.</b>  Take a plate and put everything on it with " + grab + ".\n" +
+            "<b>6.</b>  Serve it before the ticket runs out. Faster = more points!\n\n";
+        string keys;
+        if (tab == 1)
+            keys = "<color=#E0607E><b>Move</b></color> left stick    <color=#E0607E><b>Dash</b></color> Circle or R1    <color=#E0607E><b>Recipes</b></color> Triangle    <color=#E0607E><b>Pause</b></color> Options\n" +
+                   "<color=#E0607E><b>Menus</b></color> move with the stick, X to choose, Circle to go back";
+        else if (tab == 2)
+            keys = "<color=#E0607E><b>Move</b></color> drag the stick (bottom left)    <color=#E0607E><b>Dash</b></color> DASH button\n" +
+                   "<color=#E0607E><b>Recipes</b></color> and <color=#E0607E><b>Pause</b></color> buttons at the top";
+        else
+            keys = "<color=#E0607E><b>Move</b></color> WASD    <color=#E0607E><b>Dash</b></color> Shift    <color=#E0607E><b>Recipes</b></color> H    <color=#E0607E><b>Pause</b></color> Esc";
+        Body(c, steps + keys, 230);
         UIFonts.Apply(modal.gameObject);
     }
 

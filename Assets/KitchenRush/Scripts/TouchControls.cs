@@ -64,7 +64,9 @@ public class TouchControls : MonoBehaviour
 
     RectTransform root, stickBase, stickKnob;
     Font font;
-    Sprite circle;
+    Sprite circle, ring;
+    bool handFont;
+    static readonly Color Navy = new Color(0.1f, 0.11f, 0.26f, 0.55f);
 
     void OnDestroy() { if (I == this) { I = null; Move = Vector2.zero; Work = false; } }
 
@@ -80,7 +82,11 @@ public class TouchControls : MonoBehaviour
         gameObject.AddComponent<GraphicRaycaster>();
         root = GetComponent<RectTransform>();
         font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        // خط اليد (نفس القائمة) لو موجود
+        var hf = Resources.Load<Font>("MenuTestFonts/GochiHand-Regular");
+        if (hf != null) { font = hf; handFont = true; }
         circle = MakeCircle(128);
+        ring = MakeRing(128, 7f);
 
         if (FindFirstObjectByType<EventSystem>() == null)
         {
@@ -95,12 +101,13 @@ public class TouchControls : MonoBehaviour
         area.offsetMin = area.offsetMax = Vector2.zero;
         var stick = area.gameObject.AddComponent<Stick>();
 
-        stickBase = Box(area, "Base", new Color(1f, 1f, 1f, 0.16f));
+        stickBase = Box(area, "Base", Navy);
         stickBase.GetComponent<Image>().sprite = circle;
         stickBase.GetComponent<Image>().raycastTarget = false;
         stickBase.anchorMin = stickBase.anchorMax = new Vector2(0f, 0f);
         stickBase.sizeDelta = new Vector2(250, 250);
-        stickKnob = Box(stickBase, "Knob", new Color(1f, 1f, 1f, 0.55f));
+        RingOn(stickBase, new Color(0.79f, 0.82f, 1f, 0.8f));
+        stickKnob = Box(stickBase, "Knob", new Color(1f, 0.984f, 0.91f, 0.85f));
         stickKnob.GetComponent<Image>().sprite = circle;
         stickKnob.GetComponent<Image>().raycastTarget = false;
         stickKnob.anchorMin = stickKnob.anchorMax = new Vector2(0.5f, 0.5f);
@@ -108,9 +115,9 @@ public class TouchControls : MonoBehaviour
         stick.Init(stickBase, stickKnob, new Vector2(230, 230));
 
         // الأزرار يمين تحت
-        Btn("GRAB", new Vector2(-215, 215), 200, new Color(1f, 0.55f, 0.65f, 0.9f), 0);
-        Btn("CHOP", new Vector2(-215, 445), 150, new Color(0.45f, 0.8f, 0.75f, 0.9f), 1);
-        Btn("DASH", new Vector2(-445, 160), 130, new Color(0.55f, 0.6f, 0.95f, 0.9f), 2);
+        Btn("GRAB", new Vector2(-215, 215), 200, new Color(1f, 0.66f, 0.78f), 0);
+        Btn("CHOP", new Vector2(-215, 445), 150, new Color(0.6f, 0.92f, 0.82f), 1);
+        Btn("DASH", new Vector2(-445, 160), 130, new Color(0.79f, 0.82f, 1f), 2);
 
         // أزرار صغيرة فوق يمين تحت النجوم
         Pill("PAUSE", new Vector2(-28, -180), () => { var m = OrderManager.Instance; if (m == null || m.ended || KitchenHUD.CardOpen) return; if (KitchenHUD.BookOpen) KitchenHUD.ToggleBook(m); else KitchenHUD.TogglePause(m); });
@@ -150,7 +157,7 @@ public class TouchControls : MonoBehaviour
         rt.SetParent(parent, false);
         rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one; rt.sizeDelta = Vector2.zero;
         var t = g.GetComponent<Text>();
-        t.font = font; t.text = s; t.fontSize = size; t.fontStyle = FontStyle.Bold;
+        t.font = font; t.text = s; t.fontSize = size; t.fontStyle = handFont ? FontStyle.Normal : FontStyle.Bold;
         t.color = Color.white; t.alignment = TextAnchor.MiddleCenter; t.raycastTarget = false;
         t.horizontalOverflow = HorizontalWrapMode.Overflow;
         return t;
@@ -158,25 +165,54 @@ public class TouchControls : MonoBehaviour
 
     void Btn(string name, Vector2 pos, float size, Color c, int kind)
     {
-        var b = Box(root, name, c);
+        // دائرة كحلية شفافة، حولها حلقة بلون الزر، والكلام بخط اليد بنفس اللون
+        var b = Box(root, name, Navy);
         b.GetComponent<Image>().sprite = circle;
         b.anchorMin = b.anchorMax = new Vector2(1f, 0f);
         b.anchoredPosition = pos;
         b.sizeDelta = new Vector2(size, size);
-        Label(b, name, Mathf.RoundToInt(size * 0.2f));
+        RingOn(b, c);
+        var t = Label(b, handFont ? name.Substring(0, 1) + name.Substring(1).ToLower() : name, Mathf.RoundToInt(size * (handFont ? 0.27f : 0.2f)));
+        t.color = c;
         var h = b.gameObject.AddComponent<Hold>();
         h.kind = kind;
     }
 
     void Pill(string name, Vector2 pos, System.Action act)
     {
-        var b = Box(root, name, new Color(0.12f, 0.1f, 0.2f, 0.75f));
+        var b = Box(root, name, new Color(0.1f, 0.11f, 0.26f, 0.85f));
+        b.GetComponent<Image>().sprite = KitchenHUD.MakeRounded(64, 28);
+        b.GetComponent<Image>().type = Image.Type.Sliced;
         b.anchorMin = b.anchorMax = b.pivot = new Vector2(1f, 1f);
         b.anchoredPosition = pos;
         b.sizeDelta = new Vector2(name.Length * 17 + 40, 56);
-        Label(b, name, 22);
+        var t = Label(b, handFont ? name.Substring(0, 1) + name.Substring(1).ToLower() : name, handFont ? 28 : 22);
+        t.color = new Color(1f, 0.984f, 0.91f);
         var btn = b.gameObject.AddComponent<Button>();
         btn.onClick.AddListener(() => { act(); KitchenAudio.Play("click"); });
+    }
+
+    // الغرض: حلقة حول الدائرة.
+    void RingOn(RectTransform b, Color c)
+    {
+        var r = Box(b, "Ring", c);
+        var im = r.GetComponent<Image>();
+        im.sprite = ring; im.raycastTarget = false;
+        r.anchorMin = Vector2.zero; r.anchorMax = Vector2.one; r.offsetMin = r.offsetMax = Vector2.zero;
+    }
+
+    static Sprite MakeRing(int n, float w)
+    {
+        var tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+        float r = n * 0.5f;
+        for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(r, r));
+                tex.SetPixel(x, y, new Color(1, 1, 1, Mathf.Clamp01(r - d) * Mathf.Clamp01(d - (r - w) + 0.5f)));
+            }
+        tex.Apply();
+        return Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f));
     }
 
     static Sprite MakeCircle(int n)

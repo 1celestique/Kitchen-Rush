@@ -113,6 +113,11 @@ public class IntroCutscene : MonoBehaviour
             float s = ca.transform.lossyScale.y;
             nina.rotation = Quaternion.Euler(0f, 180f, 0f);
             nina.position = new Vector3(seat.x, seat.y + 0.03f - 0.42f * s, seat.z - 0.02f);
+            // موديل نينا الـ 3D جلستها غير، فكانت تغطس بالكنبة: نرفعها لين حوضها يكون فوق المقعد
+            for (int i = 0; i < 4; i++) yield return null;
+            Transform hip3d = null;
+            foreach (var tr in nina.GetComponentsInChildren<Transform>(true)) if (tr.name.EndsWith("Hips")) { hip3d = tr; break; }
+            if (hip3d != null) nina.position += Vector3.up * (seat.y + 0.08f - hip3d.position.y);
             yield return null;
             Vector3 fwd = nina.forward;
             if (sketch != null)
@@ -305,6 +310,8 @@ public class IntroCutscene : MonoBehaviour
         storyText.fontSize = narrator ? 36 : 40;
         storyText.color = narrator ? new Color(0.79f, 0.82f, 1f) : new Color(1f, 0.984f, 0.91f);
         string full = narrator ? l.text : "“" + l.text + "”";
+        // اللي تتكلم تتحرك شوي وهي تتكلم (عشان المشهد ما يكون جامد)
+        if (!narrator) StartCoroutine(Talk(Speaker(l.speaker), 1.2f + full.Length * 0.025f));
         float chars = 0f;
         while (chars < full.Length)
         {
@@ -322,6 +329,33 @@ public class IntroCutscene : MonoBehaviour
             wait -= Time.deltaTime;
             yield return null;
         }
+    }
+
+    // الغرض: نلقى الشخصية اللي تتكلم بالمشهد.
+    Transform Speaker(string who)
+    {
+        if (who == "Nina") return nina;
+        if (who == "Grandma" && granny != null) return granny;
+        foreach (var t in FindObjectsByType<Transform>(FindObjectsInactive.Exclude))
+            if (t.parent != null && t.name.Contains(who) && (t.GetComponent<ChibiAnim>() != null || t.GetComponentInChildren<Animator>() != null)) return t;
+        return null;
+    }
+
+    // الغرض: حركة كلام: تهز راسها/جسمها شوي وتلتفت يمين ويسار بخفة.
+    IEnumerator Talk(Transform who, float dur)
+    {
+        if (who == null) yield break;
+        Vector3 sc = who.localScale;
+        Quaternion rot = who.localRotation;
+        for (float t = 0f; t < dur && !leaving; t += Time.deltaTime)
+        {
+            float k = Mathf.Min(1f, t / 0.2f) * Mathf.Min(1f, (dur - t) / 0.3f);
+            who.localScale = new Vector3(sc.x, sc.y * (1f + Mathf.Abs(Mathf.Sin(t * 9f)) * 0.025f * k), sc.z);
+            who.localRotation = rot * Quaternion.Euler(0f, Mathf.Sin(t * 2.2f) * 7f * k, 0f);
+            yield return null;
+        }
+        who.localScale = sc;
+        who.localRotation = rot;
     }
 
     // الغرض: يُرجَع لون اسم المتكلّم.
