@@ -4,7 +4,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-// الغرض من الملف: تُعرَض قصة البداية بصفحات ثابتة على شكل كتاب قصص.
+// الغرض من الملف: تُعرَض قصة البداية مثل مشهد فيلم: الكاميرا تتحرك بين اللقطات بنعومة، وشريطين أسود فوق وتحت، والكلام تحت.
 
 // الغرض: تُمثَّل مشهد القصة.
 public class IntroCutscene : MonoBehaviour
@@ -68,6 +68,11 @@ public class IntroCutscene : MonoBehaviour
     int shown = -1;
     float kbTime;
     Vector2 kbFrom, kbTo;
+    // الكاميرا: وين واقفة ووين تطالع، وهل هي تتحرك للقطة الجاية
+    Vector3 camPos, camLook;
+    bool camMoving;
+    RectTransform barTop, barBottom;
+    Font hand, handSmall;
 
     // الغرض: تُجهَّز الشخصيات والواجهة وتُبدأ القصة.
     IEnumerator Start()
@@ -84,22 +89,12 @@ public class IntroCutscene : MonoBehaviour
         pics = new RenderTexture[Shots];
         if (!UseShotCams) yield return LayOnSofa();
         yield return new WaitForSeconds(0.1f);
+        // نبدأ على اللقطة الأولى (المشهد حي، مو صور)
         if (cam != null)
         {
-            for (int s = 0; s < Shots; s++)
-            {
-                pics[s] = new RenderTexture(1600, 900, 24);
-                Vector3 pos, look;
-                ShotPose(s, out pos, out look);
-                cam.transform.position = pos;
-                cam.transform.rotation = Quaternion.LookRotation(look - pos);
-                cam.targetTexture = pics[s];
-                cam.Render();
-                cam.targetTexture = null;
-            }
-            cam.cullingMask = 0;
-            cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(0.16f, 0.11f, 0.09f);
+            ShotPose(0, out camPos, out camLook);
+            cam.transform.position = camPos;
+            cam.transform.rotation = Quaternion.LookRotation(camLook - camPos);
         }
         yield return Run();
     }
@@ -236,19 +231,16 @@ public class IntroCutscene : MonoBehaviour
         var k = Keyboard.current;
         if (((k != null && k.escapeKey.wasPressedThisFrame) || Pad.Pause) && !leaving) StartCoroutine(Leave());
 
-        for (int i = 0; i < bokeh.Count; i++)
-        {
-            float sd = bokehSeed[i], t = Time.time;
-            bokeh[i].anchoredPosition = new Vector2(Mathf.Sin(t * 0.12f + sd) * 60f, Mathf.Sin(t * 0.1f + sd * 1.3f) * 50f);
-        }
-
-        if (picture != null && shown >= 0)
+        if (hintLabel != null) hintLabel.text = Pad.Active ? "X  Next      ·      Options  Skip" : "Enter  Next      ·      Esc  Skip";
+        // وهي واقفة على لقطة: تقرب شوي شوي (حركة سينمائية خفيفة)
+        if (cam != null && shown >= 0 && !camMoving)
         {
             kbTime += Time.deltaTime;
-            float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(kbTime / 9f));
-            float zoom = Mathf.Lerp(1f, 0.88f, t);
-            Vector2 c = Vector2.Lerp(kbFrom, kbTo, t);
-            picture.uvRect = new Rect(c.x - zoom / 2f, c.y - zoom / 2f, zoom, zoom);
+            float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(kbTime / 10f));
+            Vector3 dir = camLook - camPos;
+            Vector3 side = Vector3.Cross(Vector3.up, dir.normalized);
+            cam.transform.position = camPos + dir * (0.12f * t) + side * (Mathf.Sin(kbTime * 0.25f) * 0.04f * dir.magnitude);
+            cam.transform.rotation = Quaternion.LookRotation(camLook - cam.transform.position);
         }
     }
 
@@ -256,8 +248,9 @@ public class IntroCutscene : MonoBehaviour
     IEnumerator Run()
     {
         titleText.text = bookTitle;
-        for (float t = 0f; t < 1f; t += Time.deltaTime / 1.2f) { fade.color = new Color(0, 0, 0, 1f - t); yield return null; }
+        for (float t = 0f; t < 1f; t += Time.deltaTime / 1.4f) { fade.color = new Color(0, 0, 0, 1f - t); yield return null; }
         fade.color = new Color(0, 0, 0, 0);
+        shown = 0; kbTime = 0f;
 
         foreach (var l in story)
         {
@@ -269,42 +262,36 @@ public class IntroCutscene : MonoBehaviour
         if (!leaving) yield return Leave();
     }
 
-    // الغرض: تُقلَب الصفحة وتُصوَّر اللقطة الجديدة.
+    // الغرض: الكاميرا تمشي بنعومة للقطة الجديدة (مو قلب صفحة).
     IEnumerator TurnPage(int shot)
     {
-        if (shown >= 0)
-        {
-            KitchenAudio.Play("drop", 0.5f);
-            for (float t = 0f; t < 1f; t += Time.deltaTime / 0.3f)
-            {
-                pageGroup.alpha = 1f - t;
-                page.anchoredPosition = new Vector2(-t * 160f, 10f);
-                page.localRotation = Quaternion.Euler(0f, 0f, t * 4f);
-                yield return null;
-            }
-        }
-        shown = Mathf.Clamp(shot, 0, Shots - 1);
-        picture.texture = pics[shown];
-        kbTime = 0f;
-        float r = (shown * 37 % 10) / 10f;
-        kbFrom = new Vector2(0.5f + (r - 0.5f) * 0.06f, 0.5f);
-        kbTo = new Vector2(0.5f - (r - 0.5f) * 0.06f, 0.5f + 0.02f);
+        shot = Mathf.Clamp(shot, 0, Shots - 1);
+        Vector3 toPos, toLook;
+        ShotPose(shot, out toPos, out toLook);
         storyText.text = "";
         nameText.text = "";
-        float tilt = shown % 2 == 0 ? -1.2f : 1.2f;
-        for (float t = 0f; t < 1f; t += Time.deltaTime / 0.4f)
+        if (cam != null && shown >= 0)
         {
-            float e = 1f - Mathf.Pow(1f - t, 3f);
-            pageGroup.alpha = e;
-            page.anchoredPosition = new Vector2((1f - e) * 200f, 10f);
-            page.localRotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(-5f, tilt, e));
-            page.localScale = Vector3.one * Mathf.Lerp(0.95f, 1f, e);
-            yield return null;
+            camMoving = true;
+            Vector3 fromPos = cam.transform.position, fromLook = cam.transform.position + cam.transform.forward * Vector3.Distance(camPos, camLook);
+            float dur = 1.4f;
+            for (float t = 0f; t < 1f; t += Time.deltaTime / dur)
+            {
+                if (leaving) yield break;
+                float e = t * t * (3f - 2f * t);
+                Vector3 p = Vector3.Lerp(fromPos, toPos, e);
+                // تطلع فوق شوي بالنص عشان الحركة تكون ناعمة وما تدخل بالأشياء
+                p += Vector3.up * Mathf.Sin(e * Mathf.PI) * 0.25f;
+                cam.transform.position = p;
+                cam.transform.rotation = Quaternion.LookRotation(Vector3.Lerp(fromLook, toLook, e) - p);
+                yield return null;
+            }
+            camMoving = false;
         }
-        pageGroup.alpha = 1f;
-        page.anchoredPosition = new Vector2(0f, 10f);
-        page.localRotation = Quaternion.Euler(0f, 0f, tilt);
-        page.localScale = Vector3.one;
+        camPos = toPos; camLook = toLook;
+        if (cam != null) { cam.transform.position = camPos; cam.transform.rotation = Quaternion.LookRotation(camLook - camPos); }
+        shown = shot;
+        kbTime = 0f;
     }
 
     // الغرض: تُكتَب الجملة حرفاً حرفاً.
@@ -314,7 +301,9 @@ public class IntroCutscene : MonoBehaviour
         nameText.text = narrator ? "" : l.speaker;
         nameText.color = SpeakerColor(l.speaker);
         storyText.fontStyle = FontStyle.Normal;
-        storyText.font = narrator ? UIFonts.Story : UIFonts.Body;
+        storyText.font = narrator ? (handSmall != null ? handSmall : UIFonts.Story) : (hand != null ? hand : UIFonts.Body);
+        storyText.fontSize = narrator ? 36 : 40;
+        storyText.color = narrator ? new Color(0.79f, 0.82f, 1f) : new Color(1f, 0.984f, 0.91f);
         string full = narrator ? l.text : "“" + l.text + "”";
         float chars = 0f;
         while (chars < full.Length)
@@ -340,10 +329,10 @@ public class IntroCutscene : MonoBehaviour
     {
         switch (speaker)
         {
-            case "Nina": return new Color(0.9f, 0.35f, 0.55f);
-            case "Mom": return new Color(0.3f, 0.5f, 0.85f);
-            case "Grandma": return new Color(0.35f, 0.6f, 0.3f);
-            default: return new Color(0.4f, 0.32f, 0.26f);
+            case "Nina": return new Color(1f, 0.66f, 0.78f);
+            case "Mom": return new Color(0.6f, 0.78f, 1f);
+            case "Grandma": return new Color(0.7f, 0.92f, 0.7f);
+            default: return new Color(1f, 0.82f, 0.48f);
         }
     }
 
@@ -375,11 +364,12 @@ public class IntroCutscene : MonoBehaviour
         if (pics != null) foreach (var p in pics) if (p != null) p.Release();
     }
 
-    // الغرض: تُبنى الصفحة والإطار والخلفية.
+    // الغرض: تُبنى واجهة الفيلم: شريط أسود فوق فيه اسم الفصل، وشريط تحت فيه الكلام.
     void BuildUI()
     {
         font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        var round = KitchenHUD.MakeRounded(64, 18);
+        hand = Resources.Load<Font>("MenuTestFonts/GochiHand-Regular");
+        handSmall = Resources.Load<Font>("MenuTestFonts/PatrickHand-Regular");
         var g = new GameObject("Story UI");
         var canvas = g.AddComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -389,75 +379,34 @@ public class IntroCutscene : MonoBehaviour
         sc.matchWidthOrHeight = 0.5f;
         var root = g.GetComponent<RectTransform>();
 
-        bgImg = new GameObject("Background", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
-        bgImg.rectTransform.SetParent(root, false);
-        bgImg.rectTransform.anchorMin = Vector2.zero; bgImg.rectTransform.anchorMax = Vector2.one;
-        bgImg.rectTransform.sizeDelta = Vector2.zero;
-        bgImg.texture = SkyGradient();
-        bgImg.raycastTarget = false;
-        var soft = SoftCircle();
-        Color[] cols = { new Color(1f, 0.75f, 0.82f, 0.13f), new Color(1f, 0.9f, 0.6f, 0.12f), new Color(0.7f, 0.92f, 0.8f, 0.12f), new Color(1f, 1f, 1f, 0.14f) };
-        var rnd = new System.Random(4);
-        for (int i = 0; i < 14; i++)
-        {
-            var b = new GameObject("Bokeh", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
-            b.rectTransform.SetParent(root, false);
-            b.sprite = soft;
-            b.color = cols[i % cols.Length];
-            b.raycastTarget = false;
-            float size = 120 + (float)rnd.NextDouble() * 260;
-            b.rectTransform.sizeDelta = new Vector2(size, size);
-            b.rectTransform.anchorMin = b.rectTransform.anchorMax = new Vector2((float)rnd.NextDouble(), (float)rnd.NextDouble());
-            bokeh.Add(b.rectTransform);
-            bokehSeed.Add((float)rnd.NextDouble() * 10f);
-        }
+        barTop = Box(root, "BarTop", new Vector2(0, 130), Color.black, null);
+        barTop.anchorMin = new Vector2(0f, 1f); barTop.anchorMax = new Vector2(1f, 1f); barTop.pivot = new Vector2(0.5f, 1f);
+        barTop.sizeDelta = new Vector2(0f, 130f); barTop.anchoredPosition = Vector2.zero;
+        barBottom = Box(root, "BarBottom", new Vector2(0, 230), Color.black, null);
+        barBottom.anchorMin = new Vector2(0f, 0f); barBottom.anchorMax = new Vector2(1f, 0f); barBottom.pivot = new Vector2(0.5f, 0f);
+        barBottom.sizeDelta = new Vector2(0f, 230f); barBottom.anchoredPosition = Vector2.zero;
 
-        var titleBox = Box(root, "TitleTag", new Vector2(520, 54), new Color(1f, 0.98f, 0.94f), round);
-        titleBox.anchorMin = titleBox.anchorMax = new Vector2(0.5f, 1f);
-        titleBox.anchoredPosition = new Vector2(0, -44);
-        titleText = Label(titleBox, "", 26, new Color(0.85f, 0.35f, 0.5f), TextAnchor.MiddleCenter);
-        titleText.fontStyle = FontStyle.Bold;
+        titleText = Label(barTop, "", 40, new Color(1f, 0.82f, 0.48f), TextAnchor.MiddleCenter);
+        if (hand != null) titleText.font = hand;
 
-        page = new GameObject("Page", typeof(RectTransform), typeof(CanvasGroup)).GetComponent<RectTransform>();
-        page.SetParent(root, false);
-        page.sizeDelta = new Vector2(1320, 900);
-        page.anchoredPosition = new Vector2(0, 10);
-        pageGroup = page.GetComponent<CanvasGroup>();
-        pageGroup.alpha = 0f;
+        // دائماً موجود عشان باقي الكود (page/pageGroup) ما يطيح
+        page = barBottom;
+        pageGroup = barBottom.gameObject.AddComponent<CanvasGroup>();
 
-        var frame = Box(page, "Frame", new Vector2(1260, 720), new Color(0.99f, 0.97f, 0.93f), round);
-        frame.anchoredPosition = new Vector2(0, 80);
-        var sh = frame.gameObject.AddComponent<Shadow>();
-        sh.effectColor = new Color(0, 0, 0, 0.45f);
-        sh.effectDistance = new Vector2(10, -14);
-        picture = new GameObject("Picture", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
-        picture.rectTransform.SetParent(frame, false);
-        picture.rectTransform.sizeDelta = new Vector2(1212, 682);
-        picture.color = new Color(1f, 0.97f, 0.92f);
-        var tape = Box(frame, "Tape", new Vector2(190, 46), new Color(1f, 0.92f, 0.65f, 0.85f), null);
-        tape.anchoredPosition = new Vector2(0, 362);
-        tape.localRotation = Quaternion.Euler(0f, 0f, -3f);
-
-        var note = Box(page, "Note", new Vector2(1100, 170), new Color(1f, 0.98f, 0.94f), round);
-        note.anchoredPosition = new Vector2(0, -360);
-        note.localRotation = Quaternion.Euler(0f, 0f, 0.6f);
-        var nsh = note.gameObject.AddComponent<Shadow>();
-        nsh.effectColor = new Color(0, 0, 0, 0.35f);
-        nsh.effectDistance = new Vector2(6, -8);
-        nameText = Label(note, "", 26, Color.white, TextAnchor.UpperLeft);
-        nameText.fontStyle = FontStyle.Bold;
-        nameText.rectTransform.offsetMin = new Vector2(40, 0);
-        nameText.rectTransform.offsetMax = new Vector2(-40, -16);
-        storyText = Label(note, "", 30, new Color(0.25f, 0.2f, 0.17f), TextAnchor.MiddleCenter);
+        nameText = Label(barBottom, "", 34, Color.white, TextAnchor.UpperCenter);
+        if (hand != null) nameText.font = hand;
+        nameText.rectTransform.offsetMin = new Vector2(0, 0);
+        nameText.rectTransform.offsetMax = new Vector2(0, -22);
+        storyText = Label(barBottom, "", 40, new Color(1f, 0.984f, 0.91f), TextAnchor.MiddleCenter);
         storyText.horizontalOverflow = HorizontalWrapMode.Wrap;
-        storyText.rectTransform.offsetMin = new Vector2(50, 12);
-        storyText.rectTransform.offsetMax = new Vector2(-50, -30);
+        storyText.rectTransform.offsetMin = new Vector2(220, 20);
+        storyText.rectTransform.offsetMax = new Vector2(-220, -50);
 
-        var hint = Label(root, "Enter  Next      ·      Esc  Skip", 20, new Color(1f, 1f, 1f, 0.85f), TextAnchor.LowerRight);
-        var ho = hint.gameObject.AddComponent<Outline>();
-        ho.effectColor = new Color(0.1f, 0.2f, 0.4f, 0.6f);
-        hint.rectTransform.offsetMin = new Vector2(0, 28);
+        var hint = Label(root, "", 22, new Color(0.79f, 0.82f, 1f, 0.8f), TextAnchor.LowerRight);
+        if (handSmall != null) hint.font = handSmall;
+        hint.rectTransform.offsetMin = new Vector2(0, 18);
         hint.rectTransform.offsetMax = new Vector2(-40, 0);
+        hintLabel = hint;
 
         fade = new GameObject("Fade", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
         fade.rectTransform.SetParent(root, false);
@@ -465,10 +414,10 @@ public class IntroCutscene : MonoBehaviour
         fade.rectTransform.sizeDelta = Vector2.zero;
         fade.color = Color.black;
         fade.raycastTarget = false;
-        UIFonts.Apply(g);
     }
 
-    // الغرض: تُرسَم خلفية التدرّج.
+    Text hintLabel;
+
     static Texture2D SkyGradient()
     {
         var tex = new Texture2D(4, 256, TextureFormat.RGBA32, false);
