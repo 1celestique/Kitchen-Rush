@@ -456,7 +456,7 @@ public class KitchenHUD : MonoBehaviour
     void UpdateCard()
     {
         float a = 0.55f + 0.45f * Mathf.Sin((Time.unscaledTime - cardOpenedAt) * 4f);
-        cardPress.color = new Color(0.55f, 0.48f, 0.42f, a);
+        cardPress.color = new Color(0.79f, 0.82f, 1f, a);
         cardWait += Mathf.Min(Time.unscaledDeltaTime, 0.05f);
         if (cardWait < 0.6f) return;
         var k = UnityEngine.InputSystem.Keyboard.current;

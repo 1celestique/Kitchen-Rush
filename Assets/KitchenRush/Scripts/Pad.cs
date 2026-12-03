@@ -100,20 +100,21 @@ public class PadUI : MonoBehaviour
         string nm = gp != null ? gp.displayName : "";
         if (nm != lastPad) { lastPad = nm; Debug.Log(nm != "" ? "Controller connected: " + nm : "No controller"); }
         Vector2 mv = Pad.Move;
-        if (!Pad.Active) return;
+        if (!Pad.Active) { ShowMarker(null); return; }
         var es = EventSystem.current;
-        if (es == null) return;
+        if (es == null) { ShowMarker(null); return; }
         var cur = es.currentSelectedGameObject;
         // وقت اللعب (الطبخ) ما نختار أي زر، عشان ✕ تشيل الأغراض بس وما تضغط زر بالغلط
         if (!UiTime())
         {
             if (cur != null) es.SetSelectedGameObject(null);
+            ShowMarker(null);
             return;
         }
         if (cur != null && cur.activeInHierarchy)
         {
             var sel = cur.GetComponent<Selectable>();
-            if (sel != null && sel.IsInteractable()) return;
+            if (sel != null && sel.IsInteractable()) { ShowMarker(cur.transform as RectTransform); return; }
         }
         Selectable best = null; float bestA = 0f;
         foreach (var s in Selectable.allSelectablesArray)
@@ -129,6 +130,86 @@ public class PadUI : MonoBehaviour
             if (a > bestA) { bestA = a; best = s; }
         }
         if (best != null) es.SetSelectedGameObject(best.gameObject);
+        ShowMarker(best != null ? best.transform as RectTransform : null);
+    }
+
+    // ===== علامة واضحة على الزر المختار باليد: إطار أصفر ينبض + نجمة جنبه =====
+    RectTransform markCanvas, frame, starM;
+    Image frameImg, starImg;
+
+    void ShowMarker(RectTransform target)
+    {
+        if (markCanvas == null)
+        {
+            var g = new GameObject("Pad Marker", typeof(Canvas));
+            DontDestroyOnLoad(g);
+            var cv = g.GetComponent<Canvas>(); cv.renderMode = RenderMode.ScreenSpaceOverlay; cv.sortingOrder = 32500;
+            markCanvas = (RectTransform)g.transform;
+            frameImg = new GameObject("Frame", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            frameImg.transform.SetParent(markCanvas, false);
+            frameImg.sprite = Ring(); frameImg.type = Image.Type.Sliced; frameImg.raycastTarget = false;
+            frame = frameImg.rectTransform;
+            starImg = new GameObject("Star", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            starImg.transform.SetParent(markCanvas, false);
+            starImg.sprite = KitchenHUD.MakeStar(64); starImg.raycastTarget = false;
+            starM = starImg.rectTransform;
+            foreach (var r in new[] { frame, starM }) { r.anchorMin = r.anchorMax = Vector2.zero; r.pivot = new Vector2(0.5f, 0.5f); }
+        }
+        bool on = target != null && target.gameObject.activeInHierarchy;
+        frameImg.enabled = on; starImg.enabled = on;
+        if (!on) return;
+        // مكان الزر على الشاشة
+        var cvs = target.GetComponentInParent<Canvas>();
+        Camera cam = cvs != null && cvs.renderMode != RenderMode.ScreenSpaceOverlay ? cvs.worldCamera : null;
+        var wc = new Vector3[4];
+        target.GetWorldCorners(wc);
+        Vector2 a = RectTransformUtility.WorldToScreenPoint(cam, wc[0]), b = RectTransformUtility.WorldToScreenPoint(cam, wc[2]);
+        float x0 = a.x, x1 = b.x;
+        // الأزرار اللي بدون خلفية (كلام بس): الإطار على قد الكلام
+        var img = target.GetComponent<Image>();
+        var txt = target.GetComponentInChildren<Text>();
+        if (img != null && img.color.a < 0.05f && txt != null)
+        {
+            float sc = (b.x - a.x) / Mathf.Max(1f, target.rect.width);
+            float tw = Mathf.Min(txt.preferredWidth * sc, b.x - a.x);
+            var al = txt.alignment;
+            bool left = al == TextAnchor.MiddleLeft || al == TextAnchor.UpperLeft || al == TextAnchor.LowerLeft;
+            bool right = al == TextAnchor.MiddleRight || al == TextAnchor.UpperRight || al == TextAnchor.LowerRight;
+            if (left) x1 = a.x + tw; else if (right) x0 = b.x - tw; else { float m = (a.x + b.x) * 0.5f; x0 = m - tw * 0.5f; x1 = m + tw * 0.5f; }
+        }
+        float pad = 14f, t = Time.unscaledTime;
+        float pulse = 1f + Mathf.Sin(t * 6f) * 0.04f;
+        frame.anchoredPosition = new Vector2((x0 + x1) * 0.5f, (a.y + b.y) * 0.5f);
+        frame.sizeDelta = new Vector2((x1 - x0) + pad * 2f, (b.y - a.y) + pad * 2f) * pulse;
+        frameImg.color = new Color(1f, 0.82f, 0.48f, 0.75f + 0.25f * Mathf.Sin(t * 6f));
+        float h = Mathf.Clamp((b.y - a.y) * 0.45f, 18f, 46f);
+        starM.sizeDelta = new Vector2(h, h);
+        starM.anchoredPosition = new Vector2(x0 - pad - h * 0.7f + Mathf.Sin(t * 6f) * 4f, (a.y + b.y) * 0.5f);
+        starM.localRotation = Quaternion.Euler(0f, 0f, t * 60f);
+        starImg.color = new Color(1f, 0.6f, 0.75f);
+    }
+
+    static Sprite ringSprite;
+
+    // الغرض: صورة إطار دائري الزوايا (حدود بس).
+    static Sprite Ring()
+    {
+        if (ringSprite != null) return ringSprite;
+        int n = 64, r = 20; float w = 4f;
+        var tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        float h = n * 0.5f;
+        for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float px = Mathf.Abs(x + 0.5f - h) - (h - r), py = Mathf.Abs(y + 0.5f - h) - (h - r);
+                float d = new Vector2(Mathf.Max(px, 0f), Mathf.Max(py, 0f)).magnitude + Mathf.Min(Mathf.Max(px, py), 0f) - r;
+                float al = Mathf.Clamp01(0.5f - d) * Mathf.Clamp01(d + w + 0.5f);
+                tex.SetPixel(x, y, new Color(1f, 1f, 1f, al));
+            }
+        tex.Apply();
+        ringSprite = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(r, r, r, r));
+        return ringSprite;
     }
 
     static bool InModal(Transform t)

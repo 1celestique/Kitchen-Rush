@@ -35,6 +35,8 @@ public static class UIFonts
     public static void Apply(Text t)
     {
         if (t == null) return;
+        // خطوط الشكل الجديد (خط اليد وخط الشعار) ما نغيرها
+        if (t.font != null && (t.font.name.StartsWith("Gochi") || t.font.name.StartsWith("Patrick") || t.font.name.StartsWith("Cormorant"))) return;
         Load();
         if (bold == null) return;
         switch (t.fontStyle)
