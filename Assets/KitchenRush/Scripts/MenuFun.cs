@@ -358,7 +358,7 @@ public class MenuFun : MonoBehaviour
         {
             // نينا واقفة فوق الكوكب
             // نسخة الزجاج: نينا واقفة على الأرض اللي جوا الكوكب
-            float hp = glass ? planetR * 1.5f : viewH * 0.27f;
+            float hp = glass ? planetR * 1.25f : viewH * 0.27f;
             var hold = new GameObject("MenuNina").transform;
             hold.position = planet.position + Vector3.up * planetR * (glass ? -0.45f : 0.97f);
             var tc = cam.transform.position - hold.position; tc.y = 0f;
@@ -497,7 +497,7 @@ public class MenuFun : MonoBehaviour
         if (!string.IsNullOrEmpty(id) && Skin3D.Prefab(id) != null)
         {
             // داخل الكوكب الزجاجي نصغر الشخصيات شوي عشان راسها ما يطلع من الزجاج
-            Skin3D.Attach(nina, null, id, glass ? planetR * 1.15f : ninaH);
+            Skin3D.Attach(nina, null, id, glass ? planetR * 1.05f : ninaH);
             ninaAnim = null;
         }
         else ninaAnim = Nina3D.Attach(nina, null, ninaH);
@@ -595,7 +595,7 @@ public class MenuFun : MonoBehaviour
         float yaw = Quaternion.LookRotation(to.normalized).eulerAngles.y + look.x * 50f;
         float t = Time.unscaledTime - hopT;
         // داخل الكوكب الزجاجي النطة اقصر عشان ما تطلع برا الكورة
-        float jump = Nina3D.LastHeight * (glass ? 0.1f : 0.25f);
+        float jump = Nina3D.LastHeight * (glass ? 0.07f : 0.25f);
         float hop = 0f, sq = 0f;
         if (t >= 0f && t < 0.1f) sq = Mathf.Sin(t / 0.1f * Mathf.PI) * 0.14f;                       // تنضغط قبل النطة
         else if (t >= 0.1f && t < 0.6f)
