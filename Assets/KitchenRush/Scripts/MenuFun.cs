@@ -226,103 +226,64 @@ public class MenuFun : MonoBehaviour
     }
 
     // ===== شكل "مرسوم باليد" للقائمة (مشهد MenuTest بس) =====
-    // مثل سبورة مطعم: خط يد، الاسم مايل شوي، والأزرار حدودها خط متقطع مهزوز كأنه مرسوم بالطباشير.
+    // خط يد، الاسم مايل شوي، والأزرار كلام بس بدون مربعات، والمختار تحته خط متموج.
     static readonly Color Chalk = new Color(1f, 0.984f, 0.91f);
     static readonly Color ChalkYellow = new Color(1f, 0.82f, 0.48f);
     static readonly Color ChalkMint = new Color(0.79f, 0.95f, 0.85f);
     static readonly Color ChalkPink = new Color(1f, 0.66f, 0.78f);
     Font handFont, handSmall;
-    int handSeed;
     readonly List<RectTransform> handTitle = new List<RectTransform>();
-    static readonly Dictionary<long, Sprite> dashCache = new Dictionary<long, Sprite>();
 
-    // الغرض: صورة إطار متقطع مهزوز (كأنه مرسوم باليد) بمقاس الزر بالضبط.
-    static Sprite DashedFrame(int w, int h, int seed)
+    static Sprite wavySprite, starSprite;
+
+    // الغرض: "PLAY" تصير "Play" (أنعم مع خط اليد)، بدون ما نلمس رموز التنسيق <...>.
+    static string Soft(string s)
     {
-        long key = ((long)w << 32) | ((long)h << 8) | (long)(seed & 0xff);
-        Sprite sp;
-        if (dashCache.TryGetValue(key, out sp) && sp != null) return sp;
-        int pad = 6;
-        int W = w + pad * 2, H = h + pad * 2;
+        if (string.IsNullOrEmpty(s)) return s;
+        var sb = new System.Text.StringBuilder(s.Length);
+        bool tag = false, start = true;
+        foreach (char ch in s)
+        {
+            if (ch == '<') tag = true;
+            if (tag) { sb.Append(ch); if (ch == '>') tag = false; continue; }
+            if (char.IsLetter(ch)) { sb.Append(start ? char.ToUpper(ch) : char.ToLower(ch)); start = false; }
+            else { sb.Append(ch); start = ch == ' ' || ch == '\n'; }
+        }
+        return sb.ToString();
+    }
+    static readonly Color ChalkLilac = new Color(0.79f, 0.82f, 1f);
+
+    // الغرض: خط متموج (مثل خط القلم تحت الكلمة).
+    static Sprite Wavy()
+    {
+        if (wavySprite != null) return wavySprite;
+        int W = 256, H = 24;
         var a = new float[W * H];
-        float r = Mathf.Min(22f, h * 0.45f);
-        float x0 = pad + 2f, y0 = pad + 2f, x1 = W - pad - 2f, y1 = H - pad - 2f;
-        // نمشي على حدود المستطيل الدائري نقطة نقطة
-        var pts = new List<Vector2>();
-        var nrm = new List<Vector2>();
-        System.Action<Vector2, Vector2, float, float> arc = (c, _, a0, a1) =>
+        for (int x = 0; x < W; x++)
         {
-            int n = Mathf.Max(6, Mathf.CeilToInt(r * Mathf.Abs(a1 - a0)));
-            for (int i = 0; i <= n; i++)
+            float y = H * 0.5f + Mathf.Sin(x * 0.055f) * 4.5f + Mathf.Sin(x * 0.17f + 1f) * 1.2f;
+            float th = 2.6f * Mathf.Clamp01(Mathf.Min(x, W - 1 - x) / 10f + 0.35f);
+            for (int yy = 0; yy < H; yy++)
             {
-                float t = Mathf.Lerp(a0, a1, i / (float)n);
-                var d = new Vector2(Mathf.Cos(t), Mathf.Sin(t));
-                pts.Add(c + d * r); nrm.Add(d);
+                float v = Mathf.Clamp01(th + 0.5f - Mathf.Abs(yy + 0.5f - y));
+                if (v > a[yy * W + x]) a[yy * W + x] = v;
             }
-        };
-        System.Action<Vector2, Vector2, Vector2> line = (p0, p1, nn) =>
-        {
-            int n = Mathf.Max(1, Mathf.CeilToInt(Vector2.Distance(p0, p1)));
-            for (int i = 0; i < n; i++) { pts.Add(Vector2.Lerp(p0, p1, i / (float)n)); nrm.Add(nn); }
-        };
-        line(new Vector2(x0 + r, y0), new Vector2(x1 - r, y0), Vector2.down);
-        arc(new Vector2(x1 - r, y0 + r), Vector2.zero, -Mathf.PI * 0.5f, 0f);
-        line(new Vector2(x1, y0 + r), new Vector2(x1, y1 - r), Vector2.right);
-        arc(new Vector2(x1 - r, y1 - r), Vector2.zero, 0f, Mathf.PI * 0.5f);
-        line(new Vector2(x1 - r, y1), new Vector2(x0 + r, y1), Vector2.up);
-        arc(new Vector2(x0 + r, y1 - r), Vector2.zero, Mathf.PI * 0.5f, Mathf.PI);
-        line(new Vector2(x0, y1 - r), new Vector2(x0, y0 + r), Vector2.left);
-        arc(new Vector2(x0 + r, y0 + r), Vector2.zero, Mathf.PI, Mathf.PI * 1.5f);
-        float len = 0f, dash = 16f, gap = 9f, rad = 1.9f;
-        var rnd = new System.Random(seed);
-        float ph1 = (float)rnd.NextDouble() * 6f, ph2 = (float)rnd.NextDouble() * 6f;
-        for (int i = 0; i < pts.Count; i++)
-        {
-            if (i > 0) len += Vector2.Distance(pts[i], pts[i - 1]);
-            if (len % (dash + gap) > dash) continue;
-            // هزة خفيفة عشان يطلع مثل خط اليد
-            float wob = Mathf.Sin(len * 0.045f + ph1) * 1.4f + Mathf.Sin(len * 0.13f + ph2) * 0.6f;
-            var p = pts[i] + nrm[i] * wob;
-            int cx = Mathf.RoundToInt(p.x), cy = Mathf.RoundToInt(p.y);
-            for (int yy = cy - 3; yy <= cy + 3; yy++)
-                for (int xx = cx - 3; xx <= cx + 3; xx++)
-                {
-                    if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
-                    float d = Vector2.Distance(new Vector2(xx + 0.5f, yy + 0.5f), p);
-                    float v = Mathf.Clamp01(rad + 0.5f - d);
-                    int k = yy * W + xx;
-                    if (v > a[k]) a[k] = v;
-                }
         }
         var tex = new Texture2D(W, H, TextureFormat.RGBA32, false);
         tex.wrapMode = TextureWrapMode.Clamp;
         var px = new Color32[W * H];
         for (int i = 0; i < px.Length; i++) px[i] = new Color32(255, 255, 255, (byte)(a[i] * 255f));
-        tex.SetPixels32(px);
-        tex.Apply();
-        sp = Sprite.Create(tex, new Rect(0, 0, W, H), new Vector2(0.5f, 0.5f), 100f);
-        dashCache[key] = sp;
-        return sp;
+        tex.SetPixels32(px); tex.Apply();
+        wavySprite = Sprite.Create(tex, new Rect(0, 0, W, H), new Vector2(0f, 0.5f), 100f);
+        return wavySprite;
     }
 
-    // الغرض: نحط الإطار المتقطع على عنصر (زر أو مربع) ونخلي خلفيته خفيفة.
-    void HandFrame(Image img, Color line, Color fill, int seed)
+    // الغرض: يطلع الخط المتموج تحت الكلمة لما الماوس يجي عليها (للأزرار اللي مو مختارة).
+    public class HandHover : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
     {
-        var rt = img.rectTransform;
-        int w = Mathf.Max(20, Mathf.RoundToInt(rt.rect.width)), h = Mathf.Max(20, Mathf.RoundToInt(rt.rect.height));
-        var fr = new GameObject("HandFrame", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
-        fr.transform.SetParent(rt, false);
-        fr.transform.SetAsFirstSibling();
-        fr.sprite = DashedFrame(w, h, seed);
-        fr.type = Image.Type.Simple;
-        fr.color = line;
-        fr.raycastTarget = false;
-        fr.gameObject.AddComponent<Styled>();
-        var fr2 = fr.rectTransform;
-        fr2.anchorMin = Vector2.zero; fr2.anchorMax = Vector2.one;
-        fr2.offsetMin = new Vector2(-6f, -6f); fr2.offsetMax = new Vector2(6f, 6f);
-        img.color = fill;
-        foreach (var e in img.GetComponents<Shadow>()) e.enabled = false;
+        public Image line;
+        public void OnPointerEnter(PointerEventData e) { if (line != null) line.enabled = true; }
+        public void OnPointerExit(PointerEventData e) { if (line != null) line.enabled = false; }
     }
 
     void HandDrawnUI()
@@ -330,34 +291,88 @@ public class MenuFun : MonoBehaviour
         if (handFont == null) handFont = Resources.Load<Font>("MenuTestFonts/GochiHand-Regular");
         if (handSmall == null) handSmall = Resources.Load<Font>("MenuTestFonts/PatrickHand-Regular");
         if (handFont == null) return;
+        if (starSprite == null) starSprite = KitchenHUD.MakeStar(64);
         foreach (var canvas in FindObjectsByType<Canvas>(FindObjectsInactive.Exclude))
         {
             if (canvas.name != "Menu UI") continue;
-            // الأزرار
+            // الأزرار: بدون مربعات، كلام بس، والمختار تحته خط متموج ونجمة
             foreach (var b in canvas.GetComponentsInChildren<Button>(true))
             {
                 var img = b.GetComponent<Image>();
                 if (img == null || img.GetComponent<Styled>() == null || b.GetComponent<Cartooned>() != null) continue;
+                var texts = b.GetComponentsInChildren<Text>(true);
+                if (texts.Length == 0) continue;
+                var main = texts[0];
+                foreach (var t in texts) if (t.fontSize > main.fontSize) main = t;
+                // أزرار اختيار الشخصية (ملونة وصغيرة) نخليها مثل ما هي، لونها يدل على الشخصية
+                if (main.fontSize < 16) continue;
                 b.gameObject.AddComponent<Cartooned>();
                 var c = img.color;
                 float sat = Mathf.Max(c.r, c.g, c.b) - Mathf.Min(c.r, c.g, c.b);
-                bool strong = c.a > 0.8f && sat > 0.3f;   // الأزرار الملونة (PLAY، القصة المختارة...)
-                Color line = strong ? ChalkYellow : Chalk;
-                Color fill = strong ? new Color(c.r, c.g, c.b, 0.05f) : new Color(0f, 0f, 0f, 0f);
-                HandFrame(img, line, fill, ++handSeed);
+                bool on = c.a > 0.8f && sat > 0.3f;
+                img.color = new Color(0f, 0f, 0f, 0f);
+                foreach (var e in img.GetComponents<Shadow>()) e.enabled = false;
+                var rt = (RectTransform)b.transform;
+                bool left = rt.anchorMin.x < 0.5f;
+                // الكلام الصغير تحت الزر (مثل Start Nina's story) نشيله، التصميم كلام بس
+                foreach (var t in texts) if (t != main) t.gameObject.SetActive(false);
+                main.rectTransform.offsetMin = Vector2.zero; main.rectTransform.offsetMax = Vector2.zero;
+                main.font = handFont;
+                foreach (var e in main.GetComponents<Shadow>()) e.enabled = false;
+                bool big = rt.sizeDelta.y >= 90f;
+                main.fontSize = Mathf.RoundToInt(main.fontSize * (big ? 1.7f : 1.45f));
+                main.text = Soft(main.text);
+                main.alignment = left ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter;
+                main.color = on ? Chalk : ChalkLilac;
+                // الخط المتموج تحت الكلمة
+                float tw = Mathf.Min(main.preferredWidth, rt.sizeDelta.x);
+                var ln = new GameObject("Underline", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+                ln.transform.SetParent(rt, false);
+                ln.sprite = Wavy(); ln.type = Image.Type.Simple;
+                ln.color = on ? ChalkYellow : ChalkLilac;
+                ln.raycastTarget = false;
+                ln.gameObject.AddComponent<Styled>();
+                var lr = ln.rectTransform;
+                lr.anchorMin = lr.anchorMax = new Vector2(left ? 0f : 0.5f, 0.5f);
+                lr.pivot = new Vector2(left ? 0f : 0.5f, 0.5f);
+                lr.sizeDelta = new Vector2(tw + 12f, Mathf.Max(12f, main.fontSize * 0.28f));
+                lr.anchoredPosition = new Vector2(left ? -4f : 0f, -main.fontSize * 0.52f);
+                if (!on) { ln.enabled = false; b.gameObject.AddComponent<HandHover>().line = ln; }
+                else if (big)
+                {
+                    // نجمة وردية جنب الكلمة الرئيسية
+                    var st = new GameObject("Star", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+                    st.transform.SetParent(rt, false);
+                    st.sprite = starSprite; st.color = ChalkPink; st.raycastTarget = false;
+                    st.gameObject.AddComponent<Styled>();
+                    var sr = st.rectTransform;
+                    sr.anchorMin = sr.anchorMax = new Vector2(left ? 0f : 0.5f, 0.5f);
+                    sr.sizeDelta = new Vector2(main.fontSize * 0.5f, main.fontSize * 0.5f);
+                    sr.anchoredPosition = new Vector2((left ? tw : tw * 0.5f) + main.fontSize * 0.4f, main.fontSize * 0.08f);
+                }
             }
-            // مربعات الكود والغرفة والمرحلة واللاعبين
+            // مربع الكود: بدون مربع، خط متموج تحت مثل سطر الكتابة. ومربعات الغرفة شفافة
             foreach (var img in canvas.GetComponentsInChildren<Image>(true))
             {
                 var n = img.name;
                 if ((n != "CodeBox" && n != "Code" && n != "LevelPick" && n != "Player") || img.GetComponent<Cartooned>() != null) continue;
                 img.gameObject.AddComponent<Cartooned>();
-                HandFrame(img, n == "Player" ? ChalkMint : Chalk, new Color(0f, 0f, 0f, 0f), ++handSeed);
+                img.color = n == "Player" ? new Color(1f, 1f, 1f, 0.03f) : new Color(0f, 0f, 0f, 0f);
+                if (n == "CodeBox")
+                {
+                    var ln = new GameObject("Underline", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+                    ln.transform.SetParent(img.transform, false);
+                    ln.sprite = Wavy(); ln.color = ChalkLilac; ln.raycastTarget = false;
+                    ln.gameObject.AddComponent<Styled>();
+                    var lr = ln.rectTransform;
+                    lr.anchorMin = new Vector2(0f, 0f); lr.anchorMax = new Vector2(1f, 0f);
+                    lr.sizeDelta = new Vector2(-10f, 16f); lr.anchoredPosition = new Vector2(0f, 8f);
+                }
             }
-            // الكلام
+            // باقي الكلام
             foreach (var t in canvas.GetComponentsInChildren<Text>(true))
             {
-                if (t == bubble || t.GetComponent<Cartooned>() != null) continue;
+                if (t == bubble || t.GetComponent<Cartooned>() != null || t.GetComponentInParent<Button>() != null) continue;
                 t.gameObject.AddComponent<Cartooned>();
                 foreach (var e in t.GetComponents<Shadow>()) e.enabled = false;
                 bool isTitle = t.transform.parent != null && t.transform.parent.name == "Title";
@@ -375,8 +390,7 @@ public class MenuFun : MonoBehaviour
                 var c = t.color;
                 float lum = c.r * 0.3f + c.g * 0.59f + c.b * 0.11f;
                 if (lum < 0.5f) t.color = new Color(Chalk.r, Chalk.g, Chalk.b, c.a);
-                // المعلومات الصغيرة تحت بلون نعناعي
-                if (t.GetComponentInParent<Button>() == null && small) t.color = new Color(ChalkMint.r, ChalkMint.g, ChalkMint.b, 0.9f);
+                if (small) t.color = new Color(ChalkMint.r, ChalkMint.g, ChalkMint.b, 0.9f);
             }
         }
         // الاسم مايل شوي ويتحرك بهدوء
