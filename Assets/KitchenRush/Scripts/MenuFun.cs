@@ -63,6 +63,8 @@ public class MenuFun : MonoBehaviour
     float ninaH;
     readonly List<float> orbitSpeed = new List<float>();
     readonly List<Transform> twinkles = new List<Transform>();
+    // نسخة التجربة: كوكب زجاجي ونينا جواه (يشتغل بس في مشهد MenuTest)
+    bool glass;
 
     static Material Glow(Color c, float g)
     {
@@ -99,20 +101,55 @@ public class MenuFun : MonoBehaviour
 
         float D = 3.2f;
         viewH = 2f * D * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
+        glass = SceneManager.GetActiveScene().name == "MenuTest";
+        // نسخة الزجاج: الكاميرا تطالع قدام تقريباً (مو من فوق) عشان نشوف وجه نينا جوا الكوكب
+        if (glass)
+        {
+            cam.transform.rotation = Quaternion.Euler(10f, cam.transform.eulerAngles.y, 0f);
+            camBase = cam.transform.rotation;
+        }
         var root = new GameObject("Orbit").transform;
         // الكوكب يمين الشاشة
-        root.position = cam.ViewportToWorldPoint(new Vector3(0.71f, 0.36f, D));
-        planetR = viewH * 0.13f;
-        planet = Ball(root, Vector3.zero, Vector3.one * planetR * 2f, Glow(new Color(0.98f, 0.9f, 0.78f), 0.12f));
-        planet.name = "HomePlanet";
-        // بقع ماتشا على الكوكب
-        var spot = Glow(new Color(0.62f, 0.8f, 0.45f), 0.1f);
-        for (int i = 0; i < 6; i++)
+        root.position = cam.ViewportToWorldPoint(new Vector3(0.71f, glass ? 0.44f : 0.36f, D));
+        planetR = viewH * (glass ? 0.2f : 0.13f);
+        if (glass) planet = BuildGlassPlanet(root);
+        else
         {
-            var dir = Random.onUnitSphere; if (dir.y > 0.6f) dir.y = -dir.y;
-            Ball(planet, dir * 0.47f, Vector3.one * Random.Range(0.18f, 0.3f), spot);
+            planet = Ball(root, Vector3.zero, Vector3.one * planetR * 2f, Glow(new Color(0.98f, 0.9f, 0.78f), 0.12f));
+            planet.name = "HomePlanet";
+            // بقع ماتشا على الكوكب
+            var spot = Glow(new Color(0.62f, 0.8f, 0.45f), 0.1f);
+            for (int i = 0; i < 6; i++)
+            {
+                var dir = Random.onUnitSphere; if (dir.y > 0.6f) dir.y = -dir.y;
+                Ball(planet, dir * 0.47f, Vector3.one * Random.Range(0.18f, 0.3f), spot);
+            }
+        }
+        // في نسخة الزجاج الكوكب أكبر، فالمدارات تقرب شوي
+        float ok = glass ? 0.68f : 1f;
+        // نسخة الزجاج: مدارين يتقاطعون (أزرق ووردي) مثل الشعار
+        if (glass)
+        {
+            var mb = Glow(new Color(0.6f, 0.8f, 1f), 1.2f);
+            var mp = Glow(new Color(1f, 0.6f, 0.8f), 1.2f);
+            for (int k = 0; k < 2; k++)
+            {
+                var rk = new GameObject("Ring" + k).transform;
+                rk.SetParent(root, false);
+                rk.localRotation = k == 0 ? Quaternion.Euler(18f, 0f, -16f) : Quaternion.Euler(-12f, 30f, 20f);
+                float rr = planetR * (k == 0 ? 1.22f : 1.32f);
+                for (int i = 0; i < 44; i++)
+                {
+                    float a = i * Mathf.PI * 2f / 44f;
+                    Ball(rk, new Vector3(Mathf.Cos(a) * rr, 0f, Mathf.Sin(a) * rr), Vector3.one * planetR * 0.06f, k == 0 ? mb : mp);
+                }
+                orbiters.Add(rk);
+                orbitSpeed.Add(k == 0 ? 9f : -7f);
+            }
         }
         // حلقة الكوكب: كرات صغيرة لامعة بدائرة (ما تغطي الكوكب)
+        if (!glass)
+        {
         var ringRoot = new GameObject("Ring").transform;
         ringRoot.SetParent(root, false);
         ringRoot.localRotation = Quaternion.Euler(16f, 0f, -12f);
@@ -126,6 +163,7 @@ public class MenuFun : MonoBehaviour
         }
         orbiters.Add(ringRoot);
         orbitSpeed.Add(10f);
+        }
 
         // كواكب الأكل اللي تدور
         Color[] foodCols = { new Color(0.95f, 0.3f, 0.28f), new Color(1f, 0.62f, 0.78f), new Color(0.38f, 0.45f, 0.9f), new Color(1f, 0.7f, 0.25f), new Color(0.55f, 0.82f, 0.45f) };
@@ -135,8 +173,8 @@ public class MenuFun : MonoBehaviour
             var pivot = new GameObject("Orbit_" + names[i]).transform;
             pivot.SetParent(root, false);
             pivot.localRotation = Quaternion.Euler(Random.Range(-25f, 25f), i * 72f, Random.Range(-20f, 20f));
-            float rad = planetR * Random.Range(2.1f, 3.3f);
-            float sz = planetR * Random.Range(0.3f, 0.5f);
+            float rad = planetR * Random.Range(2.1f, 3.3f) * ok;
+            float sz = planetR * Random.Range(0.3f, 0.5f) * ok;
             // أكل واقعي (طماطم، دونات، فراولة، برتقال، كب كيك) بدل الكرات
             string real = names[i] == "Blueberry" ? "Strawberry" : names[i] == "Matcha" ? "Cupcake" : names[i];
             var holder = new GameObject(names[i]).transform;
@@ -187,11 +225,69 @@ public class MenuFun : MonoBehaviour
         lg.transform.rotation = Quaternion.LookRotation(root.position - (cam.transform.position + cam.transform.right * 2f + Vector3.up * 2f));
     }
 
+    // الغرض: كوكب زجاجي شفاف، جواه أرض صغيرة (عشب ووردي) وكاونتر مطبخ وتوليب وأضواء صغيرة.
+    // كله أشكال بسيطة عشان يكون خفيف على الجوال.
+    Transform BuildGlassPlanet(Transform root)
+    {
+        float R = planetR;
+        var inside = new GameObject("PlanetInside").transform;
+        inside.SetParent(root, false);
+        // الاتجاه اللي يطالع الكاميرا (عشان نحط الكاونتر ورا نينا)
+        var toCam = cam.transform.position - root.position; toCam.y = 0f; toCam.Normalize();
+        inside.rotation = Quaternion.LookRotation(-toCam);
+        float fy = -0.45f * R;
+        // التربة تحت (وردي كريمي) والعشب فوقها
+        Ball(inside, new Vector3(0f, -0.7f * R, 0f), new Vector3(1.2f * R, 0.4f * R, 1.2f * R), Glow(new Color(0.98f, 0.8f, 0.85f), 0.15f));
+        Ball(inside, new Vector3(0f, fy - 0.03f * R, 0f), new Vector3(1.7f * R, 0.03f * R, 1.7f * R), Glow(new Color(0.64f, 0.84f, 0.5f), 0.15f), PrimitiveType.Cylinder);
+        // كاونتر مطبخ صغير ورا نينا
+        var cream = Glow(new Color(1f, 0.95f, 0.86f), 0.12f);
+        var pink = Glow(new Color(1f, 0.62f, 0.76f), 0.2f);
+        var counter = Ball(inside, new Vector3(0.12f * R, fy + 0.14f * R, 0.42f * R), new Vector3(0.62f * R, 0.28f * R, 0.22f * R), cream, PrimitiveType.Cube);
+        Ball(inside, new Vector3(0.12f * R, fy + 0.29f * R, 0.42f * R), new Vector3(0.66f * R, 0.03f * R, 0.25f * R), pink, PrimitiveType.Cube);
+        // قدر وكوب ماتشا على الكاونتر
+        Ball(inside, new Vector3(0.3f * R, fy + 0.36f * R, 0.42f * R), new Vector3(0.14f * R, 0.06f * R, 0.14f * R), Glow(new Color(0.45f, 0.55f, 0.9f), 0.2f), PrimitiveType.Cylinder);
+        Ball(inside, new Vector3(-0.05f * R, fy + 0.34f * R, 0.42f * R), new Vector3(0.07f * R, 0.04f * R, 0.07f * R), Glow(new Color(0.62f, 0.82f, 0.45f), 0.3f), PrimitiveType.Cylinder);
+        counter.name = "MiniCounter";
+        // توليب (مثل الشعار)
+        var stem = Glow(new Color(0.4f, 0.7f, 0.4f), 0.1f);
+        for (int i = 0; i < 2; i++)
+        {
+            float x = i == 0 ? -0.42f * R : -0.52f * R, z = i == 0 ? 0.05f * R : 0.2f * R, h = i == 0 ? 0.32f * R : 0.24f * R;
+            Ball(inside, new Vector3(x, fy + h * 0.5f, z), new Vector3(0.025f * R, h * 0.5f, 0.025f * R), stem, PrimitiveType.Cylinder);
+            Ball(inside, new Vector3(x, fy + h + 0.03f * R, z), new Vector3(0.09f * R, 0.12f * R, 0.09f * R), i == 0 ? pink : Glow(new Color(0.7f, 0.8f, 1f), 0.3f));
+        }
+        // أضواء صغيرة ذهبية تطفي وتشتغل جوا الكوكب
+        var gold = Glow(new Color(1f, 0.85f, 0.5f), 2.5f);
+        for (int i = 0; i < 12; i++)
+        {
+            float a = i * 2.4f, r = R * Random.Range(0.35f, 0.75f);
+            var p = new Vector3(Mathf.Cos(a) * r, R * Random.Range(0.05f, 0.6f), Mathf.Sin(a) * r);
+            if (p.magnitude > 0.85f * R) p = p.normalized * 0.85f * R;
+            twinkles.Add(Ball(inside, p, Vector3.one * R * 0.04f, gold));
+        }
+        // الزجاج نفسه (شادر خاص خفيف: أطراف تلمع أزرق/وردي والنص شفاف)
+        Material gm;
+        var sh = Resources.Load<Shader>("GlassPlanet");
+        if (sh != null && sh.isSupported) gm = new Material(sh);
+        else
+        {
+            gm = Glow(new Color(0.7f, 0.85f, 1f, 0.18f), 0.15f);
+            gm.SetFloat("_Surface", 1f); gm.SetFloat("_Blend", 0f);
+            gm.SetFloat("_SrcBlend", 5f); gm.SetFloat("_DstBlend", 10f); gm.SetFloat("_ZWrite", 0f);
+            gm.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            gm.renderQueue = 3000;
+            if (gm.HasProperty("_Smoothness")) gm.SetFloat("_Smoothness", 0.95f);
+        }
+        var g = Ball(root, Vector3.zero, Vector3.one * R * 2f, gm);
+        g.name = "HomePlanet";
+        return g;
+    }
+
     void AnimateOrbit()
     {
         for (int i = 0; i < orbiters.Count; i++)
             if (orbiters[i] != null) orbiters[i].Rotate(Vector3.up, orbitSpeed[i] * Time.unscaledDeltaTime, Space.Self);
-        if (planet != null) planet.Rotate(Vector3.up, 8f * Time.unscaledDeltaTime, Space.World);
+        if (planet != null && !glass) planet.Rotate(Vector3.up, 8f * Time.unscaledDeltaTime, Space.World);
         float t = Time.unscaledTime;
         for (int i = 0; i < twinkles.Count; i++)
             if (twinkles[i] != null)
@@ -261,9 +357,10 @@ public class MenuFun : MonoBehaviour
         if (planet != null)
         {
             // نينا واقفة فوق الكوكب
-            float hp = viewH * 0.27f;
+            // نسخة الزجاج: نينا واقفة على الأرض اللي جوا الكوكب
+            float hp = glass ? planetR * 1.5f : viewH * 0.27f;
             var hold = new GameObject("MenuNina").transform;
-            hold.position = planet.position + Vector3.up * planetR * 0.97f;
+            hold.position = planet.position + Vector3.up * planetR * (glass ? -0.45f : 0.97f);
             var tc = cam.transform.position - hold.position; tc.y = 0f;
             hold.rotation = Quaternion.LookRotation(tc.normalized);
             ninaAnim = Nina3D.Attach(hold, null, hp);
