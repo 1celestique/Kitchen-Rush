@@ -225,6 +225,68 @@ public class MenuFun : MonoBehaviour
         lg.transform.rotation = Quaternion.LookRotation(root.position - (cam.transform.position + cam.transform.right * 2f + Vector3.up * 2f));
     }
 
+    // ===== تجربة خطوط القائمة (مشهد MenuTest بس): F7 = الخيار اللي بعده، Shift+F7 = اللي قبله =====
+    // كل خيار: خط السطر الأول من الاسم، خط "KITCHEN"، وخط الأزرار والكلام.
+    static readonly string[][] FontSets =
+    {
+        new[] { "1  Now (Nina Rounded)", "", "", "" },
+        new[] { "2  Chunky game", "LilitaOne-Regular", "LilitaOne-Regular", "LilitaOne-Regular" },
+        new[] { "3  Cartoon", "LuckiestGuy-Regular", "LuckiestGuy-Regular", "Fredoka-SemiBold" },
+        new[] { "4  Cute round", "TitanOne-Regular", "TitanOne-Regular", "Fredoka-SemiBold" },
+        new[] { "5  Retro space", "Righteous-Regular", "Righteous-Regular", "Righteous-Regular" },
+        new[] { "6  Cafe script", "Fredoka-SemiBold", "Pacifico-Regular", "Fredoka-SemiBold" },
+        new[] { "7  Elegant (Aureline)", "Cormorant-Bold", "Cormorant-Bold", "Fredoka-SemiBold" },
+    };
+    int fontSet, shownFontSet = -1;
+    readonly Dictionary<Text, Font> origFont = new Dictionary<Text, Font>();
+    Text fontTag;
+
+    static Font TestFont(string n) { return string.IsNullOrEmpty(n) ? null : Resources.Load<Font>("MenuTestFonts/" + n); }
+
+    void FontTest()
+    {
+        var kb = Keyboard.current;
+        if (kb != null && kb.f7Key.wasPressedThisFrame)
+        {
+            bool back = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
+            fontSet = (fontSet + (back ? FontSets.Length - 1 : 1)) % FontSets.Length;
+        }
+        var set = FontSets[fontSet];
+        Font f1 = TestFont(set[1]), f2 = TestFont(set[2]), fb = TestFont(set[3]);
+        foreach (var canvas in FindObjectsByType<Canvas>(FindObjectsInactive.Exclude))
+        {
+            if (canvas.name != "Menu UI") continue;
+            foreach (var t in canvas.GetComponentsInChildren<Text>(true))
+            {
+                if (t == bubble || t == fontTag) continue;
+                if (!origFont.ContainsKey(t)) origFont[t] = t.font;
+                Font want;
+                bool isTitle = t.transform.parent != null && t.transform.parent.name == "Title";
+                if (isTitle) want = t.fontSize >= 110 ? f2 : f1;
+                else want = fb;
+                if (want == null) want = origFont[t];
+                if (t.font != want) t.font = want;
+            }
+        }
+        // اسم الخيار تحت عشان الصور
+        if (fontTag == null)
+        {
+            var g = new GameObject("FontTestTag", typeof(Canvas), typeof(CanvasScaler));
+            var cv = g.GetComponent<Canvas>(); cv.renderMode = RenderMode.ScreenSpaceOverlay; cv.sortingOrder = 50;
+            var sc = g.GetComponent<CanvasScaler>(); sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920, 1080); sc.matchWidthOrHeight = 0.5f;
+            var tg = new GameObject("Tag", typeof(RectTransform), typeof(Text));
+            tg.transform.SetParent(g.transform, false);
+            fontTag = tg.GetComponent<Text>();
+            fontTag.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            fontTag.fontSize = 30; fontTag.color = new Color(1f, 0.85f, 0.5f); fontTag.alignment = TextAnchor.LowerCenter;
+            fontTag.raycastTarget = false;
+            var rt = (RectTransform)tg.transform;
+            rt.anchorMin = new Vector2(0f, 0f); rt.anchorMax = new Vector2(1f, 0f); rt.pivot = new Vector2(0.5f, 0f);
+            rt.anchoredPosition = new Vector2(0f, 24f); rt.sizeDelta = new Vector2(0f, 50f);
+        }
+        if (shownFontSet != fontSet) { shownFontSet = fontSet; fontTag.text = "Font option " + FontSets[fontSet][0] + "   (F7 = next)"; }
+    }
+
     // الغرض: كوكب زجاجي شفاف، جواه أرض صغيرة (عشب ووردي) وكاونتر مطبخ وتوليب وأضواء صغيرة.
     // كله أشكال بسيطة عشان يكون خفيف على الجوال.
     Transform BuildGlassPlanet(Transform root)
@@ -553,6 +615,7 @@ public class MenuFun : MonoBehaviour
 
         AddBounceToButtons();
         Relayout();
+        if (glass) FontTest();
 #if UNITY_EDITOR
         // للمحرر بس: F12 صورة للقائمة كاملة، F11 صورة بدون الأزرار (للأيقونة والغلاف)
         var kbd = Keyboard.current;
