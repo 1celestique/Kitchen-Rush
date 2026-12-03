@@ -65,6 +65,7 @@ public class MenuFun : MonoBehaviour
     readonly List<Transform> twinkles = new List<Transform>();
     // نسخة التجربة: كوكب زجاجي ونينا جواه (يشتغل بس في مشهد MenuTest)
     bool glass;
+    Transform insideT;
 
     static Material Glow(Color c, float g)
     {
@@ -211,7 +212,7 @@ public class MenuFun : MonoBehaviour
         }
         // كواكب بعيدة ملونة
         Color[] far = { new Color(0.55f, 0.45f, 0.95f), new Color(0.4f, 0.8f, 0.9f), new Color(1f, 0.75f, 0.55f) };
-        Vector3[] fpos = { new Vector3(0.08f, 0.15f, D + 5f), new Vector3(0.45f, 0.88f, D + 6f), new Vector3(0.96f, 0.85f, D + 4f) };
+        Vector3[] fpos = { glass ? new Vector3(0.44f, 0.1f, D + 5f) : new Vector3(0.08f, 0.15f, D + 5f), new Vector3(0.45f, 0.88f, D + 6f), new Vector3(0.96f, 0.85f, D + 4f) };
         for (int i = 0; i < far.Length; i++)
         {
             var fp = Ball(stars, Vector3.zero, Vector3.one * viewH * Random.Range(0.06f, 0.1f), Glow(far[i], 0.35f));
@@ -234,7 +235,41 @@ public class MenuFun : MonoBehaviour
     Font handFont, handSmall;
     readonly List<RectTransform> handTitle = new List<RectTransform>();
 
+    // ===== شعار Auréline Studio تحت يسار =====
+    GameObject studioMark;
+
+    void MakeStudioMark()
+    {
+        var tex = Resources.Load<Texture2D>("MenuTestArt/AurelineMark");
+        studioMark = new GameObject("StudioMark", typeof(Canvas), typeof(CanvasScaler));
+        var cv = studioMark.GetComponent<Canvas>(); cv.renderMode = RenderMode.ScreenSpaceOverlay; cv.sortingOrder = -1;
+        var sc = studioMark.GetComponent<CanvasScaler>(); sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920, 1080); sc.matchWidthOrHeight = 0.5f;
+        if (tex != null)
+        {
+            var ri = new GameObject("Mark", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+            ri.transform.SetParent(studioMark.transform, false);
+            ri.texture = tex; ri.raycastTarget = false;
+            var r = ri.rectTransform;
+            r.anchorMin = r.anchorMax = r.pivot = Vector2.zero;
+            r.anchoredPosition = new Vector2(70f, 26f); r.sizeDelta = new Vector2(120f, 120f);
+        }
+        var tg = new GameObject("Name", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+        tg.transform.SetParent(studioMark.transform, false);
+        var f = Resources.Load<Font>("MenuTestFonts/Cormorant-Bold");
+        tg.font = f != null ? f : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        tg.text = "Auréline Studio";
+        tg.fontSize = 38;
+        tg.color = new Color(0.89f, 0.72f, 0.36f);
+        tg.alignment = TextAnchor.MiddleLeft;
+        tg.horizontalOverflow = HorizontalWrapMode.Overflow;
+        tg.raycastTarget = false;
+        var tr = tg.rectTransform;
+        tr.anchorMin = tr.anchorMax = tr.pivot = Vector2.zero;
+        tr.anchoredPosition = new Vector2(186f, 62f); tr.sizeDelta = new Vector2(400f, 50f);
+    }
+
     static Sprite wavySprite, starSprite;
+    float HandK = 1.48f;   // قد إيش نكبّر العمود اليسار (غرفة الأونلاين ما تكبر عشان ما تطلع برا الشاشة)
 
     // الغرض: "PLAY" تصير "Play" (أنعم مع خط اليد)، بدون ما نلمس رموز التنسيق <...>.
     static string Soft(string s)
@@ -295,6 +330,30 @@ public class MenuFun : MonoBehaviour
         foreach (var canvas in FindObjectsByType<Canvas>(FindObjectsInactive.Exclude))
         {
             if (canvas.name != "Menu UI") continue;
+            // كل شي باليسار أكبر (العمود كله يكبر من زاويته فوق يسار، والمسافات بينهم تكبر معه)
+            var O = new Vector2(110f, -70f);
+            if (canvas.transform.Find("Title") != null && canvas.transform.Find("Title").GetComponent<Scaled>() == null)
+                HandK = canvas.transform.Find("Player") != null ? 1f : 1.48f;
+            foreach (Transform ch in canvas.transform)
+            {
+                var r = ch as RectTransform;
+                if (r == null || r.GetComponent<Scaled>() != null) continue;
+                if (r.anchorMin != new Vector2(0f, 1f) || r.anchorMax != new Vector2(0f, 1f)) continue;
+                r.gameObject.AddComponent<Scaled>();
+                if (r.name == "Title")
+                {
+                    r.sizeDelta *= HandK;
+                    foreach (Transform tc in r)
+                    {
+                        var tr = tc as RectTransform;
+                        if (tr == null || tc.GetComponent<Button>() == null) continue;
+                        tr.anchoredPosition *= HandK; tr.sizeDelta *= HandK;
+                    }
+                    continue;
+                }
+                r.anchoredPosition = O + (r.anchoredPosition - O) * HandK;
+                r.sizeDelta *= HandK;
+            }
             // الأزرار: بدون مربعات، كلام بس، والمختار تحته خط متموج ونجمة
             foreach (var b in canvas.GetComponentsInChildren<Button>(true))
             {
@@ -319,8 +378,8 @@ public class MenuFun : MonoBehaviour
                 main.rectTransform.offsetMin = Vector2.zero; main.rectTransform.offsetMax = Vector2.zero;
                 main.font = handFont;
                 foreach (var e in main.GetComponents<Shadow>()) e.enabled = false;
-                bool big = rt.sizeDelta.y >= 90f;
-                main.fontSize = Mathf.RoundToInt(main.fontSize * (big ? 1.7f : 1.45f));
+                bool big = rt.sizeDelta.y >= 90f * (left ? HandK : 1f);
+                main.fontSize = Mathf.RoundToInt(main.fontSize * (big ? 1.7f : 1.45f) * (left ? HandK : 1.12f));
                 main.text = Soft(main.text);
                 main.alignment = left ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter;
                 main.color = on ? Chalk : ChalkLilac;
@@ -380,13 +439,13 @@ public class MenuFun : MonoBehaviour
                 {
                     handTitle.Add(t.rectTransform);
                     t.font = handFont;
-                    if (t.fontSize >= 110) { t.text = "Kitchen"; t.fontSize = 150; t.color = ChalkYellow; t.rectTransform.offsetMax = new Vector2(t.rectTransform.offsetMax.x, -78f); }
-                    else { t.text = "Blue Orbit"; t.fontSize = 104; t.color = Chalk; }
+                    if (t.fontSize >= 110) { t.text = "Kitchen"; t.fontSize = Mathf.RoundToInt(150 * HandK); t.color = ChalkYellow; t.rectTransform.offsetMin = new Vector2(90f * HandK, 0f); t.rectTransform.offsetMax = new Vector2(90f * HandK, -78f * HandK); }
+                    else { t.text = "Blue Orbit"; t.fontSize = Mathf.RoundToInt(104 * HandK); t.color = Chalk; }
                     continue;
                 }
                 bool small = t.fontSize < 22;
                 t.font = small ? handSmall : handFont;
-                t.fontSize = Mathf.RoundToInt(t.fontSize * (small ? 1.2f : 1.25f));
+                t.fontSize = Mathf.RoundToInt(t.fontSize * (small ? 1.2f : 1.25f) * HandK);
                 var c = t.color;
                 float lum = c.r * 0.3f + c.g * 0.59f + c.b * 0.11f;
                 if (lum < 0.5f) t.color = new Color(Chalk.r, Chalk.g, Chalk.b, c.a);
@@ -406,6 +465,7 @@ public class MenuFun : MonoBehaviour
         float R = planetR;
         var inside = new GameObject("PlanetInside").transform;
         inside.SetParent(root, false);
+        insideT = inside;
         // الاتجاه اللي يطالع الكاميرا (عشان نحط الكاونتر ورا نينا)
         var toCam = cam.transform.position - root.position; toCam.y = 0f; toCam.Normalize();
         inside.rotation = Quaternion.LookRotation(-toCam);
@@ -416,11 +476,11 @@ public class MenuFun : MonoBehaviour
         // كاونتر مطبخ صغير ورا نينا
         var cream = Glow(new Color(1f, 0.95f, 0.86f), 0.12f);
         var pink = Glow(new Color(1f, 0.62f, 0.76f), 0.2f);
-        var counter = Ball(inside, new Vector3(0.12f * R, fy + 0.14f * R, 0.42f * R), new Vector3(0.62f * R, 0.28f * R, 0.22f * R), cream, PrimitiveType.Cube);
-        Ball(inside, new Vector3(0.12f * R, fy + 0.29f * R, 0.42f * R), new Vector3(0.66f * R, 0.03f * R, 0.25f * R), pink, PrimitiveType.Cube);
+        var counter = Ball(inside, new Vector3(0.12f * R, fy + 0.14f * R, 0.6f * R), new Vector3(0.62f * R, 0.28f * R, 0.22f * R), cream, PrimitiveType.Cube);
+        Ball(inside, new Vector3(0.12f * R, fy + 0.29f * R, 0.6f * R), new Vector3(0.66f * R, 0.03f * R, 0.25f * R), pink, PrimitiveType.Cube);
         // قدر وكوب ماتشا على الكاونتر
-        Ball(inside, new Vector3(0.3f * R, fy + 0.36f * R, 0.42f * R), new Vector3(0.14f * R, 0.06f * R, 0.14f * R), Glow(new Color(0.45f, 0.55f, 0.9f), 0.2f), PrimitiveType.Cylinder);
-        Ball(inside, new Vector3(-0.05f * R, fy + 0.34f * R, 0.42f * R), new Vector3(0.07f * R, 0.04f * R, 0.07f * R), Glow(new Color(0.62f, 0.82f, 0.45f), 0.3f), PrimitiveType.Cylinder);
+        Ball(inside, new Vector3(0.3f * R, fy + 0.36f * R, 0.6f * R), new Vector3(0.14f * R, 0.06f * R, 0.14f * R), Glow(new Color(0.45f, 0.55f, 0.9f), 0.2f), PrimitiveType.Cylinder);
+        Ball(inside, new Vector3(-0.05f * R, fy + 0.34f * R, 0.6f * R), new Vector3(0.07f * R, 0.04f * R, 0.07f * R), Glow(new Color(0.62f, 0.82f, 0.45f), 0.3f), PrimitiveType.Cylinder);
         counter.name = "MiniCounter";
         // توليب (مثل الشعار)
         var stem = Glow(new Color(0.4f, 0.7f, 0.4f), 0.1f);
@@ -461,6 +521,8 @@ public class MenuFun : MonoBehaviour
     {
         for (int i = 0; i < orbiters.Count; i++)
             if (orbiters[i] != null) orbiters[i].Rotate(Vector3.up, orbitSpeed[i] * Time.unscaledDeltaTime, Space.Self);
+        // نسخة الزجاج: الدنيا اللي جوا الكورة تدور على مهل (نينا بالنص تبقى تطالعنا)
+        if (insideT != null) insideT.Rotate(Vector3.up, 14f * Time.unscaledDeltaTime, Space.World);
         if (planet != null && !glass) planet.Rotate(Vector3.up, 8f * Time.unscaledDeltaTime, Space.World);
         float t = Time.unscaledTime;
         for (int i = 0; i < twinkles.Count; i++)
@@ -741,6 +803,7 @@ public class MenuFun : MonoBehaviour
         if (nina != null && ninaH > 0f && wantLook != shownLook) SwapLook(wantLook);
         Restyle();
         if (glass) HandDrawnUI();
+        if (glass && studioMark == null) MakeStudioMark();
         AnimateOrbit();
         Clicks(mouse);
         AnimateNina();
@@ -888,6 +951,7 @@ public class UIBounce : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
 // الغرض: علامة إن العنصر تلوّن بالستايل الجديد (عشان ما نلونه مرتين).
 public class Styled : MonoBehaviour { }
 public class Cartooned : MonoBehaviour { }
+public class Scaled : MonoBehaviour { }
 
 // الغرض: علامة إن العنصر انتقل للترتيب الجديد.
 public class Moved : MonoBehaviour { }
