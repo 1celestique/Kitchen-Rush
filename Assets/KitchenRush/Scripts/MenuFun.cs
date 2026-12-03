@@ -225,66 +225,99 @@ public class MenuFun : MonoBehaviour
         lg.transform.rotation = Quaternion.LookRotation(root.position - (cam.transform.position + cam.transform.right * 2f + Vector3.up * 2f));
     }
 
-    // ===== تجربة خطوط القائمة (مشهد MenuTest بس): F7 = الخيار اللي بعده، Shift+F7 = اللي قبله =====
-    // كل خيار: خط السطر الأول من الاسم، خط "KITCHEN"، وخط الأزرار والكلام.
-    static readonly string[][] FontSets =
-    {
-        new[] { "1  Now (Nina Rounded)", "", "", "" },
-        new[] { "2  Chunky game", "LilitaOne-Regular", "LilitaOne-Regular", "LilitaOne-Regular" },
-        new[] { "3  Cartoon", "LuckiestGuy-Regular", "LuckiestGuy-Regular", "Fredoka-SemiBold" },
-        new[] { "4  Cute round", "TitanOne-Regular", "TitanOne-Regular", "Fredoka-SemiBold" },
-        new[] { "5  Retro space", "Righteous-Regular", "Righteous-Regular", "Righteous-Regular" },
-        new[] { "6  Cafe script", "Fredoka-SemiBold", "Pacifico-Regular", "Fredoka-SemiBold" },
-        new[] { "7  Elegant (Aureline)", "Cormorant-Bold", "Cormorant-Bold", "Fredoka-SemiBold" },
-    };
-    int fontSet, shownFontSet = -1;
-    readonly Dictionary<Text, Font> origFont = new Dictionary<Text, Font>();
-    Text fontTag;
+    // ===== شكل كرتوني للقائمة (مشهد MenuTest بس) =====
+    // الأزرار تصير مثل الحلاوة: حدود غامقة سميكة، تحتها طرف غامق كأنها بارزة، ولمعة فوق.
+    // الاسم: خط كرتوني، كل حرف من KITCHEN بلون، حدود غامقة، ويتمايل شوي.
+    static readonly Color CartoonInk = new Color(0.11f, 0.08f, 0.22f, 1f);
+    static readonly string[] KitchenCols = { "#FF6FA0", "#FFC94D", "#6FE0C8", "#FF8A5C", "#B79CFF", "#FF6FA0", "#7EC8FF" };
+    Font cartoonBig, cartoonSmall;
+    readonly List<RectTransform> cartoonTitle = new List<RectTransform>();
 
-    static Font TestFont(string n) { return string.IsNullOrEmpty(n) ? null : Resources.Load<Font>("MenuTestFonts/" + n); }
-
-    void FontTest()
+    static void Thick(Graphic g, Color c, float d)
     {
-        var kb = Keyboard.current;
-        if (kb != null && kb.f7Key.wasPressedThisFrame)
-        {
-            bool back = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
-            fontSet = (fontSet + (back ? FontSets.Length - 1 : 1)) % FontSets.Length;
-        }
-        var set = FontSets[fontSet];
-        Font f1 = TestFont(set[1]), f2 = TestFont(set[2]), fb = TestFont(set[3]);
+        var o1 = g.gameObject.AddComponent<Outline>(); o1.effectColor = c; o1.effectDistance = new Vector2(d, -d);
+        var o2 = g.gameObject.AddComponent<Outline>(); o2.effectColor = c; o2.effectDistance = new Vector2(-d * 0.7f, d * 0.7f);
+    }
+
+    void CartoonUI()
+    {
+        if (cartoonBig == null) cartoonBig = Resources.Load<Font>("MenuTestFonts/LuckiestGuy-Regular");
+        if (cartoonSmall == null) cartoonSmall = Resources.Load<Font>("MenuTestFonts/Fredoka-SemiBold");
         foreach (var canvas in FindObjectsByType<Canvas>(FindObjectsInactive.Exclude))
         {
             if (canvas.name != "Menu UI") continue;
+            // الأزرار
+            foreach (var b in canvas.GetComponentsInChildren<Button>(true))
+            {
+                var img = b.GetComponent<Image>();
+                if (img == null || img.GetComponent<Styled>() == null || b.GetComponent<Cartooned>() != null) continue;
+                b.gameObject.AddComponent<Cartooned>();
+                var c = img.color;
+                // الأزرار الشفافة تصير ملونة صلبة (الكرتون ما فيه زجاج)
+                if (c.a < 0.8f) c = new Color(0.36f, 0.4f, 0.86f, 1f);
+                c.a = 1f;
+                img.color = c;
+                var sh = b.GetComponent<Shadow>();
+                if (sh != null && !(sh is Outline)) { sh.effectColor = new Color(c.r * 0.55f, c.g * 0.5f, c.b * 0.6f, 1f); sh.effectDistance = new Vector2(0f, -9f); }
+                var ol = b.gameObject.AddComponent<Outline>();
+                ol.effectColor = CartoonInk; ol.effectDistance = new Vector2(3.5f, -3.5f);
+                // لمعة فوق
+                var rt = (RectTransform)b.transform;
+                var gl = new GameObject("Gloss", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+                gl.transform.SetParent(rt, false);
+                gl.transform.SetAsFirstSibling();
+                gl.sprite = img.sprite; gl.type = Image.Type.Sliced;
+                gl.color = new Color(1f, 1f, 1f, 0.3f);
+                gl.raycastTarget = false;
+                gl.gameObject.AddComponent<Styled>();
+                var gr = gl.rectTransform;
+                gr.anchorMin = new Vector2(0f, 0.55f); gr.anchorMax = new Vector2(1f, 1f);
+                gr.offsetMin = new Vector2(10f, 0f); gr.offsetMax = new Vector2(-10f, -6f);
+                foreach (var t in b.GetComponentsInChildren<Text>(true))
+                {
+                    bool small = t.fontSize < 20;
+                    t.font = small ? cartoonSmall : cartoonBig;
+                    if (!small) { t.fontSize = Mathf.RoundToInt(t.fontSize * 1.08f); Thick(t, CartoonInk, 2.5f); }
+                    t.color = Color.white;
+                }
+            }
+            // باقي الكلام (العنوان والمعلومات)
             foreach (var t in canvas.GetComponentsInChildren<Text>(true))
             {
-                if (t == bubble || t == fontTag) continue;
-                if (!origFont.ContainsKey(t)) origFont[t] = t.font;
-                Font want;
+                if (t == bubble || t.GetComponent<Cartooned>() != null || t.GetComponentInParent<Button>() != null) continue;
+                t.gameObject.AddComponent<Cartooned>();
                 bool isTitle = t.transform.parent != null && t.transform.parent.name == "Title";
-                if (isTitle) want = t.fontSize >= 110 ? f2 : f1;
-                else want = fb;
-                if (want == null) want = origFont[t];
-                if (t.font != want) t.font = want;
+                if (isTitle)
+                {
+                    cartoonTitle.Add(t.rectTransform);
+                    foreach (var e in t.GetComponents<Shadow>()) Destroy(e);
+                    t.font = cartoonBig;
+                    if (t.fontSize >= 110)
+                    {
+                        var sb = new System.Text.StringBuilder();
+                        string w = "KITCHEN";
+                        for (int i = 0; i < w.Length; i++) sb.Append("<color=").Append(KitchenCols[i % KitchenCols.Length]).Append('>').Append(w[i]).Append("</color>");
+                        t.supportRichText = true;
+                        t.text = sb.ToString();
+                        t.color = Color.white;
+                        t.fontSize = 132;
+                    }
+                    else { t.color = new Color(1f, 0.96f, 0.86f); t.fontSize = 92; }
+                    Thick(t, CartoonInk, 6f);
+                    var drop = t.gameObject.AddComponent<Shadow>();
+                    drop.effectColor = new Color(0.05f, 0.03f, 0.12f, 0.9f); drop.effectDistance = new Vector2(4f, -12f);
+                }
+                else if (t.font != null)
+                {
+                    t.font = t.fontSize < 24 ? cartoonSmall : cartoonBig;
+                    var o = t.gameObject.AddComponent<Outline>(); o.effectColor = CartoonInk; o.effectDistance = new Vector2(1.5f, -1.5f);
+                }
             }
         }
-        // اسم الخيار تحت عشان الصور
-        if (fontTag == null)
-        {
-            var g = new GameObject("FontTestTag", typeof(Canvas), typeof(CanvasScaler));
-            var cv = g.GetComponent<Canvas>(); cv.renderMode = RenderMode.ScreenSpaceOverlay; cv.sortingOrder = 50;
-            var sc = g.GetComponent<CanvasScaler>(); sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920, 1080); sc.matchWidthOrHeight = 0.5f;
-            var tg = new GameObject("Tag", typeof(RectTransform), typeof(Text));
-            tg.transform.SetParent(g.transform, false);
-            fontTag = tg.GetComponent<Text>();
-            fontTag.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            fontTag.fontSize = 30; fontTag.color = new Color(1f, 0.85f, 0.5f); fontTag.alignment = TextAnchor.LowerCenter;
-            fontTag.raycastTarget = false;
-            var rt = (RectTransform)tg.transform;
-            rt.anchorMin = new Vector2(0f, 0f); rt.anchorMax = new Vector2(1f, 0f); rt.pivot = new Vector2(0.5f, 0f);
-            rt.anchoredPosition = new Vector2(0f, 24f); rt.sizeDelta = new Vector2(0f, 50f);
-        }
-        if (shownFontSet != fontSet) { shownFontSet = fontSet; fontTag.text = "Font option " + FontSets[fontSet][0] + "   (F7 = next)"; }
+        // الاسم يتمايل شوي
+        cartoonTitle.RemoveAll(r => r == null);
+        for (int i = 0; i < cartoonTitle.Count; i++)
+            cartoonTitle[i].localRotation = Quaternion.Euler(0f, 0f, 3f + Mathf.Sin(Time.unscaledTime * 1.3f + i * 1.2f) * 1.8f);
     }
 
     // الغرض: كوكب زجاجي شفاف، جواه أرض صغيرة (عشب ووردي) وكاونتر مطبخ وتوليب وأضواء صغيرة.
@@ -615,7 +648,6 @@ public class MenuFun : MonoBehaviour
 
         AddBounceToButtons();
         Relayout();
-        if (glass) FontTest();
 #if UNITY_EDITOR
         // للمحرر بس: F12 صورة للقائمة كاملة، F11 صورة بدون الأزرار (للأيقونة والغلاف)
         var kbd = Keyboard.current;
@@ -629,6 +661,7 @@ public class MenuFun : MonoBehaviour
         int wantLook = MainMenu.Mode == 2 ? NetPlayer.MyLook : 0;
         if (nina != null && ninaH > 0f && wantLook != shownLook) SwapLook(wantLook);
         Restyle();
+        if (glass) CartoonUI();
         AnimateOrbit();
         Clicks(mouse);
         AnimateNina();
@@ -775,6 +808,7 @@ public class UIBounce : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
 
 // الغرض: علامة إن العنصر تلوّن بالستايل الجديد (عشان ما نلونه مرتين).
 public class Styled : MonoBehaviour { }
+public class Cartooned : MonoBehaviour { }
 
 // الغرض: علامة إن العنصر انتقل للترتيب الجديد.
 public class Moved : MonoBehaviour { }
