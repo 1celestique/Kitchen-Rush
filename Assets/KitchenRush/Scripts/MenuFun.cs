@@ -63,7 +63,7 @@ public class MenuFun : MonoBehaviour
     float ninaH;
     readonly List<float> orbitSpeed = new List<float>();
     readonly List<Transform> twinkles = new List<Transform>();
-    // نسخة التجربة: كوكب زجاجي ونينا جواه (يشتغل بس في مشهد MenuTest)
+    // نسخة التجربة: كوكب زجاجي ونينا جواه (صار هو الأساسي: MainMenu و MenuTest)
     bool glass;
     Transform insideT, orbitRoot;
     float orbitD;
@@ -103,7 +103,7 @@ public class MenuFun : MonoBehaviour
 
         float D = 3.2f;
         viewH = 2f * D * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
-        glass = SceneManager.GetActiveScene().name == "MenuTest";
+        { string sn = SceneManager.GetActiveScene().name; glass = sn == "MenuTest" || sn == "MainMenu"; }
         // نسخة الزجاج: الكاميرا تطالع قدام تقريباً (مو من فوق) عشان نشوف وجه نينا جوا الكوكب
         if (glass)
         {
@@ -228,7 +228,7 @@ public class MenuFun : MonoBehaviour
         lg.transform.rotation = Quaternion.LookRotation(root.position - (cam.transform.position + cam.transform.right * 2f + Vector3.up * 2f));
     }
 
-    // ===== شكل "مرسوم باليد" للقائمة (مشهد MenuTest بس) =====
+    // ===== شكل "مرسوم باليد" للقائمة (MainMenu و MenuTest) =====
     // خط يد، الاسم مايل شوي، والأزرار كلام بس بدون مربعات، والمختار تحته خط متموج.
     static readonly Color Chalk = new Color(1f, 0.984f, 0.91f);
     static readonly Color ChalkYellow = new Color(1f, 0.82f, 0.48f);
