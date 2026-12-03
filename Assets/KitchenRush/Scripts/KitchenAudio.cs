@@ -15,6 +15,8 @@ public class KitchenAudio : MonoBehaviour
 
     public static float SfxVolume { get { return PlayerPrefs.GetFloat("Vol_Sfx", 0.8f); } }
     public static float MusicVolume { get { return PlayerPrefs.GetFloat("Vol_Music", 0.32f); } }
+    // الصوت الفعلي للموسيقى: مربع الرقم، عشان أقل درجات الشريط تكون فعلاً هادية (0.1 = خفيف مرة)
+    static float MusicLevel { get { float v = MusicVolume; return v * v; } }
 
     // الغرض: يُغيَّر مستوى الصوت ويُحفَظ.
     public static void SetVolumes(float music, float sfx)
@@ -22,7 +24,7 @@ public class KitchenAudio : MonoBehaviour
         PlayerPrefs.SetFloat("Vol_Music", Mathf.Clamp01(music));
         PlayerPrefs.SetFloat("Vol_Sfx", Mathf.Clamp01(sfx));
         PlayerPrefs.Save();
-        if (I != null && I.music != null) I.music.volume = MusicVolume;
+        if (I != null && I.music != null) I.music.volume = MusicLevel;
     }
 
     // الغرض: يُنشأ مشغّل الأصوات مرة واحدة.
@@ -56,7 +58,7 @@ public class KitchenAudio : MonoBehaviour
         var c = a.Clip(name);
         if (c == null || a.music.clip == c) return;
         a.music.clip = c;
-        a.music.volume = MusicVolume;
+        a.music.volume = MusicLevel;
         a.music.Play();
     }
 
