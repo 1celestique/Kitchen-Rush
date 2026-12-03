@@ -234,7 +234,7 @@ public class IntroCutscene : MonoBehaviour
     void Update()
     {
         var k = Keyboard.current;
-        if (k != null && k.escapeKey.wasPressedThisFrame && !leaving) StartCoroutine(Leave());
+        if (((k != null && k.escapeKey.wasPressedThisFrame) || Pad.Pause) && !leaving) StartCoroutine(Leave());
 
         for (int i = 0; i < bokeh.Count; i++)
         {
@@ -353,7 +353,7 @@ public class IntroCutscene : MonoBehaviour
         var k = Keyboard.current;
         var m = Mouse.current;
         return (k != null && (k.enterKey.wasPressedThisFrame || k.spaceKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame))
-               || (m != null && m.leftButton.wasPressedThisFrame) || TouchControls.Tapped;
+               || (m != null && m.leftButton.wasPressedThisFrame) || TouchControls.Tapped || Pad.Confirm;
     }
 
     // الغرض: يُنتقَل للمرحلة الأولى.

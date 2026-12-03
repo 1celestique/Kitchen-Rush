@@ -65,7 +65,8 @@ public class MenuFun : MonoBehaviour
     readonly List<Transform> twinkles = new List<Transform>();
     // نسخة التجربة: كوكب زجاجي ونينا جواه (يشتغل بس في مشهد MenuTest)
     bool glass;
-    Transform insideT;
+    Transform insideT, orbitRoot;
+    float orbitD;
 
     static Material Glow(Color c, float g)
     {
@@ -110,6 +111,7 @@ public class MenuFun : MonoBehaviour
             camBase = cam.transform.rotation;
         }
         var root = new GameObject("Orbit").transform;
+        orbitRoot = root; orbitD = D;
         // الكوكب يمين الشاشة
         root.position = cam.ViewportToWorldPoint(new Vector3(0.71f, glass ? 0.44f : 0.36f, D));
         planetR = viewH * (glass ? 0.2f : 0.13f);
@@ -235,37 +237,135 @@ public class MenuFun : MonoBehaviour
     Font handFont, handSmall;
     readonly List<RectTransform> handTitle = new List<RectTransform>();
 
-    // ===== شعار Auréline Studio تحت يسار =====
-    GameObject studioMark;
-
-    void MakeStudioMark()
+    static bool InModal(Transform t)
     {
-        var tex = Resources.Load<Texture2D>("MenuTestArt/AurelineMark");
-        studioMark = new GameObject("StudioMark", typeof(Canvas), typeof(CanvasScaler));
-        var cv = studioMark.GetComponent<Canvas>(); cv.renderMode = RenderMode.ScreenSpaceOverlay; cv.sortingOrder = -1;
-        var sc = studioMark.GetComponent<CanvasScaler>(); sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920, 1080); sc.matchWidthOrHeight = 0.5f;
-        if (tex != null)
+        for (; t != null; t = t.parent) if (t.name == "Modal") return true;
+        return false;
+    }
+
+    // ===== النوافذ (طريقة اللعب، الإعدادات، الكريدت، المراحل) بنفس الشكل الجديد =====
+    // كرت كحلي، خط اليد، العنوان أصفر، والكلام كريمي.
+    void ModalStyle()
+    {
+        foreach (var canvas in FindObjectsByType<Canvas>(FindObjectsInactive.Exclude))
         {
-            var ri = new GameObject("Mark", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
-            ri.transform.SetParent(studioMark.transform, false);
-            ri.texture = tex; ri.raycastTarget = false;
-            var r = ri.rectTransform;
-            r.anchorMin = r.anchorMax = r.pivot = Vector2.zero;
-            r.anchoredPosition = new Vector2(70f, 26f); r.sizeDelta = new Vector2(120f, 120f);
+            if (canvas.name != "Menu UI") continue;
+            var modal = canvas.transform.Find("Modal");
+            if (modal == null || modal.GetComponent<Cartooned>() != null) continue;
+            // نستنى فريم لين يخلص التلوين القديم
+            bool ready = true;
+            foreach (var im in modal.GetComponentsInChildren<Image>(true)) if (im.GetComponent<Styled>() == null) { ready = false; break; }
+            if (!ready) continue;
+            modal.gameObject.AddComponent<Cartooned>();
+            foreach (var ri in modal.GetComponentsInChildren<RawImage>(true)) if (ri.name == "Band") ri.enabled = false;
+            foreach (var im in modal.GetComponentsInChildren<Image>(true))
+            {
+                if (im.transform == modal) continue;
+                var c = im.color;
+                float lum = c.r * 0.3f + c.g * 0.59f + c.b * 0.11f;
+                float sat = Mathf.Max(c.r, c.g, c.b) - Mathf.Min(c.r, c.g, c.b);
+                if (im.name == "Card") { im.color = new Color(0.1f, 0.11f, 0.26f, 0.97f); continue; }
+                if (im.name == "Head") { im.color = new Color(0f, 0f, 0f, 0f); continue; }
+                if (im.name == "Bar") { im.color = new Color(1f, 1f, 1f, 0.06f); continue; }
+                // اللوحات الفاتحة والكحلية (الصفوف والمربعات) تصير شفافة خفيفة
+                if (sat < 0.25f && im.GetComponent<Button>() == null) im.color = new Color(1f, 1f, 1f, lum > 0.5f ? 0.035f : 0.05f);
+                else if (im.GetComponent<Button>() != null && sat < 0.25f) im.color = new Color(0.3f, 0.32f, 0.62f, 1f);
+            }
+            foreach (var t in modal.GetComponentsInChildren<Text>(true))
+            {
+                if (t.name == "StudioName") continue;
+                foreach (var e in t.GetComponents<Shadow>()) e.enabled = false;
+                bool head = t.transform.parent != null && t.transform.parent.name == "Head";
+                bool small = t.fontSize < 22;
+                t.font = small ? handSmall : handFont;
+                t.fontSize = Mathf.RoundToInt(t.fontSize * (head ? 1.6f : 1.2f));
+                if (head) { t.text = Soft(t.text); t.color = ChalkYellow; continue; }
+                var c = t.color;
+                float lum = c.r * 0.3f + c.g * 0.59f + c.b * 0.11f;
+                float sat = Mathf.Max(c.r, c.g, c.b) - Mathf.Min(c.r, c.g, c.b);
+                // لون الخلفية اللي ورا الكلام: لو فاتحة وملونة (ذهبي مثلاً) نخلي الكلام غامق
+                Image bg = t.transform.parent != null ? t.transform.parent.GetComponent<Image>() : null;
+                bool onSolid = bg != null && bg.color.a > 0.8f && bg.name != "Card";
+                if (onSolid) continue;
+                if (sat > 0.3f) t.color = new Color(ChalkPink.r, ChalkPink.g, ChalkPink.b, c.a);
+                else if (lum < 0.6f) t.color = new Color(Chalk.r, Chalk.g, Chalk.b, Mathf.Max(0.75f, c.a));
+            }
         }
-        var tg = new GameObject("Name", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
-        tg.transform.SetParent(studioMark.transform, false);
-        var f = Resources.Load<Font>("MenuTestFonts/Cormorant-Bold");
-        tg.font = f != null ? f : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        tg.text = "Auréline Studio";
-        tg.fontSize = 38;
-        tg.color = new Color(0.89f, 0.72f, 0.36f);
-        tg.alignment = TextAnchor.MiddleLeft;
-        tg.horizontalOverflow = HorizontalWrapMode.Overflow;
-        tg.raycastTarget = false;
-        var tr = tg.rectTransform;
-        tr.anchorMin = tr.anchorMax = tr.pivot = Vector2.zero;
-        tr.anchoredPosition = new Vector2(186f, 62f); tr.sizeDelta = new Vector2(400f, 50f);
+    }
+
+    // ===== الأونلاين: كل شي ينعكس (الكلام يمين والكوكب يسار) =====
+    void Mirror()
+    {
+        bool on = MainMenu.Mode == 2;
+        if (orbitRoot != null && cam != null)
+        {
+            var want = cam.ViewportToWorldPoint(new Vector3(on ? 0.29f : 0.71f, 0.44f, orbitD));
+            orbitRoot.position = Vector3.Lerp(orbitRoot.position, want, 1f - Mathf.Exp(-5f * Time.unscaledDeltaTime));
+            if (nina != null && planet != null) ninaBase = planet.position + Vector3.up * planetR * -0.45f;
+        }
+        if (!on) return;
+        foreach (var canvas in FindObjectsByType<Canvas>(FindObjectsInactive.Exclude))
+        {
+            if (canvas.name != "Menu UI") continue;
+            foreach (Transform ch in canvas.transform)
+            {
+                var r = ch as RectTransform;
+                if (r == null || r.name == "Modal" || r.GetComponent<Mirrored>() != null) continue;
+                if (r.anchorMin != r.anchorMax) continue;               // الأشياء اللي تغطي الشاشة كلها ما تنعكس
+                // نستنى لين ينرسم بالشكل الجديد أول
+                if (r.anchorMin.x < 0.5f && r.GetComponent<Scaled>() == null) continue;
+                bool ready = true;
+                foreach (var b in r.GetComponentsInChildren<Button>(true)) if (b.GetComponent<Cartooned>() == null && b.GetComponentsInChildren<Text>(true).Length > 0 && b.GetComponentsInChildren<Text>(true)[0].fontSize >= 16) { ready = false; break; }
+                if (ready && r.GetComponent<Button>() != null && r.GetComponent<Cartooned>() == null && r.GetComponentsInChildren<Text>(true).Length > 0 && r.GetComponentsInChildren<Text>(true)[0].fontSize >= 16) ready = false;
+                if (!ready) continue;
+                r.gameObject.AddComponent<Mirrored>();
+                Flip(r);
+                var own = r.GetComponent<Text>();
+                if (own != null) own.alignment = FlipAlign(own.alignment);
+                foreach (var sub in r.GetComponentsInChildren<RectTransform>(true))
+                {
+                    if (sub == r) continue;
+                    var t = sub.GetComponent<Text>();
+                    if (t != null) { t.alignment = FlipAlign(t.alignment); var om = sub.offsetMin; var ox = sub.offsetMax; if (sub.anchorMin.x == 0f && sub.anchorMax.x == 1f) { sub.offsetMin = new Vector2(-ox.x, om.y); sub.offsetMax = new Vector2(-om.x, ox.y); } continue; }
+                    if (sub.anchorMin == sub.anchorMax && sub.anchorMin.x != 0.5f) Flip(sub);
+                    else if (sub.anchorMin == sub.anchorMax && (sub.name == "Underline" || sub.name == "Star")) { sub.anchoredPosition = new Vector2(-sub.anchoredPosition.x, sub.anchoredPosition.y); }
+                }
+            }
+        }
+    }
+
+    static void Flip(RectTransform r)
+    {
+        float ax = 1f - r.anchorMin.x;
+        r.anchorMin = new Vector2(ax, r.anchorMin.y); r.anchorMax = new Vector2(ax, r.anchorMax.y);
+        r.pivot = new Vector2(1f - r.pivot.x, r.pivot.y);
+        r.anchoredPosition = new Vector2(-r.anchoredPosition.x, r.anchoredPosition.y);
+    }
+
+    static TextAnchor FlipAlign(TextAnchor a)
+    {
+        switch (a)
+        {
+            case TextAnchor.UpperLeft: return TextAnchor.UpperRight;
+            case TextAnchor.UpperRight: return TextAnchor.UpperLeft;
+            case TextAnchor.MiddleLeft: return TextAnchor.MiddleRight;
+            case TextAnchor.MiddleRight: return TextAnchor.MiddleLeft;
+            case TextAnchor.LowerLeft: return TextAnchor.LowerRight;
+            case TextAnchor.LowerRight: return TextAnchor.LowerLeft;
+        }
+        return a;
+    }
+
+    // العنوان: MainMenu يحط مكانه كل فريم، فبعده نرجعه يمين لو منعكس
+    void LateUpdate()
+    {
+        if (!glass || MainMenu.Mode != 2) return;
+        foreach (var canvas in FindObjectsByType<Canvas>(FindObjectsInactive.Exclude))
+        {
+            if (canvas.name != "Menu UI") continue;
+            var t = canvas.transform.Find("Title") as RectTransform;
+            if (t != null && t.GetComponent<Mirrored>() != null) t.anchoredPosition = new Vector2(-110f, t.anchoredPosition.y);
+        }
     }
 
     static Sprite wavySprite, starSprite;
@@ -317,8 +417,16 @@ public class MenuFun : MonoBehaviour
     public class HandHover : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
     {
         public Image line;
-        public void OnPointerEnter(PointerEventData e) { if (line != null) line.enabled = true; }
-        public void OnPointerExit(PointerEventData e) { if (line != null) line.enabled = false; }
+        bool over;
+        public void OnPointerEnter(PointerEventData e) { over = true; }
+        public void OnPointerExit(PointerEventData e) { over = false; }
+        // يطلع الخط لما الماوس عليه، أو لما يد التحكم واقفة عليه
+        void Update()
+        {
+            if (line == null) return;
+            bool sel = EventSystem.current != null && EventSystem.current.currentSelectedGameObject == gameObject;
+            line.enabled = over || sel;
+        }
     }
 
     void HandDrawnUI()
@@ -358,7 +466,7 @@ public class MenuFun : MonoBehaviour
             foreach (var b in canvas.GetComponentsInChildren<Button>(true))
             {
                 var img = b.GetComponent<Image>();
-                if (img == null || img.GetComponent<Styled>() == null || b.GetComponent<Cartooned>() != null) continue;
+                if (img == null || img.GetComponent<Styled>() == null || b.GetComponent<Cartooned>() != null || InModal(b.transform)) continue;
                 var texts = b.GetComponentsInChildren<Text>(true);
                 if (texts.Length == 0) continue;
                 var main = texts[0];
@@ -431,7 +539,7 @@ public class MenuFun : MonoBehaviour
             // باقي الكلام
             foreach (var t in canvas.GetComponentsInChildren<Text>(true))
             {
-                if (t == bubble || t.GetComponent<Cartooned>() != null || t.GetComponentInParent<Button>() != null) continue;
+                if (t == bubble || t.GetComponent<Cartooned>() != null || t.GetComponentInParent<Button>() != null || InModal(t.transform)) continue;
                 t.gameObject.AddComponent<Cartooned>();
                 foreach (var e in t.GetComponents<Shadow>()) e.enabled = false;
                 bool isTitle = t.transform.parent != null && t.transform.parent.name == "Title";
@@ -803,7 +911,7 @@ public class MenuFun : MonoBehaviour
         if (nina != null && ninaH > 0f && wantLook != shownLook) SwapLook(wantLook);
         Restyle();
         if (glass) HandDrawnUI();
-        if (glass && studioMark == null) MakeStudioMark();
+        if (glass) { ModalStyle(); Mirror(); }
         AnimateOrbit();
         Clicks(mouse);
         AnimateNina();
@@ -952,6 +1060,7 @@ public class UIBounce : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
 public class Styled : MonoBehaviour { }
 public class Cartooned : MonoBehaviour { }
 public class Scaled : MonoBehaviour { }
+public class Mirrored : MonoBehaviour { }
 
 // الغرض: علامة إن العنصر انتقل للترتيب الجديد.
 public class Moved : MonoBehaviour { }

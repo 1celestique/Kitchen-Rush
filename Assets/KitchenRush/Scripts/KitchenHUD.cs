@@ -195,7 +195,7 @@ public class KitchenHUD : MonoBehaviour
     void UpdateCaptions()
     {
         var k = UnityEngine.InputSystem.Keyboard.current;
-        bool skip = (k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)) || TouchControls.Tapped;
+        bool skip = (k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)) || TouchControls.Tapped || Pad.Confirm;
         if (!capActive && captions.Count > 0)
         {
             capLine = captions.Dequeue();
@@ -460,7 +460,7 @@ public class KitchenHUD : MonoBehaviour
         cardWait += Mathf.Min(Time.unscaledDeltaTime, 0.05f);
         if (cardWait < 0.6f) return;
         var k = UnityEngine.InputSystem.Keyboard.current;
-        bool go = (k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame || k.spaceKey.wasPressedThisFrame)) || TouchControls.Tapped;
+        bool go = (k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame || k.spaceKey.wasPressedThisFrame)) || TouchControls.Tapped || Pad.Confirm;
         if (!go) return;
         card.gameObject.SetActive(false);
         CardClosedFrame = Time.frameCount;

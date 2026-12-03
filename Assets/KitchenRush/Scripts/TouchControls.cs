@@ -46,7 +46,8 @@ public class TouchControls : MonoBehaviour
     // الغرض: يغيّر كلام الكيبورد في التلميحات لأسماء أزرار اللمس.
     public static string Words(string s)
     {
-        if (string.IsNullOrEmpty(s) || !Enabled) return s;
+        if (string.IsNullOrEmpty(s)) return s;
+        if (!Enabled) return Pad.Words(s);
         return s.Replace("Hold [Space]", "Hold [CHOP]").Replace("[Space]", "[CHOP]").Replace("[E]", "[GRAB]")
                 .Replace("Press [Enter] to", "Tap to").Replace("Press [H] to close", "Tap RECIPES to close")
                 .Replace("Press [H] any time", "Tap RECIPES any time").Replace("    [H] Recipes", "");

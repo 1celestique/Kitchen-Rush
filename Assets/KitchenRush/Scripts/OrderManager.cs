@@ -244,21 +244,21 @@ public class OrderManager : MonoBehaviour
         // أونلاين: النقاط والوقت مشتركين للفريق كله
         if (NetPlayer.TeamActive && !mealMode && SyncTeam()) return;
         var k = Keyboard.current;
-        if (!ended && !KitchenHUD.CardOpen && k != null && k.escapeKey.wasPressedThisFrame)
+        if (!ended && !KitchenHUD.CardOpen && ((k != null && k.escapeKey.wasPressedThisFrame) || Pad.Pause))
         {
             if (KitchenHUD.BookOpen) KitchenHUD.ToggleBook(this);
             else KitchenHUD.TogglePause(this);
             return;
         }
         if (KitchenHUD.Paused) return;
-        if (!ended && !KitchenHUD.CardOpen && k != null && k.hKey.wasPressedThisFrame) KitchenHUD.ToggleBook(this);
+        if (!ended && !KitchenHUD.CardOpen && ((k != null && k.hKey.wasPressedThisFrame) || Pad.Book)) KitchenHUD.ToggleBook(this);
         if (KitchenHUD.BookOpen || KitchenHUD.CardOpen) return;
         if (ended)
         {
             if (Time.frameCount - KitchenHUD.CardClosedFrame <= 2) return;
-            if (k != null && k.rKey.wasPressedThisFrame) Retry();
+            if ((k != null && k.rKey.wasPressedThisFrame) || Pad.Retry) Retry();
             if (k != null && (k.enterKey.wasPressedThisFrame || k.nKey.wasPressedThisFrame)) Next();
-            if (k != null && k.escapeKey.wasPressedThisFrame) GoToMenu();
+            if ((k != null && k.escapeKey.wasPressedThisFrame) || Pad.Back) GoToMenu();
             return;
         }
 

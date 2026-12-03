@@ -213,6 +213,8 @@ public class MainMenu : MonoBehaviour
             if (modal == null && (k.leftArrowKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame)) ChangeSkin(-1);
             if (k.escapeKey.wasPressedThisFrame && modal != null) CloseModal();
         }
+        // يد التحكم: ◯ تسكر النافذة
+        if (modal != null && Pad.Back) CloseModal();
         if (preview != null)
             preview.rotation = Quaternion.Euler(0f, baseYaw + Mathf.Sin(Time.time * 0.6f) * 22f, 0f);
         if (title != null) title.anchoredPosition = new Vector2(title.anchorMin.x > 0.5f ? 110 - MenuFun.ColumnRight : 110, -70 + Mathf.Sin(Time.time * 1.6f) * 5f);
@@ -1007,7 +1009,7 @@ public class MainMenu : MonoBehaviour
     // الغرض: تُعرَض نافذة الكريدت.
     void ShowCredits()
     {
-        var c = OpenModal("CREDITS", 760);
+        var c = OpenModal("CREDITS", 900);
         var title = Label(c, "Blue Orbit Kitchen", 40, Ink, TextAnchor.MiddleCenter);
         Anchor(title.rectTransform, new Vector2(0, -140), new Vector2(900, 50));
         var sub = Label(c, "Nina's Cooking Story", 22, Pink, TextAnchor.MiddleCenter);
@@ -1045,6 +1047,21 @@ public class MainMenu : MonoBehaviour
         var thanks = Label(c, "Thanks for playing!", 22, Pink, TextAnchor.MiddleCenter);
         Anchor(thanks.rectTransform, new Vector2(0, y - 14), new Vector2(900, 36));
         UIFonts.Apply(modal.gameObject);
+        // شعار الاستوديو تحت (بعد الخطوط عشان يبقى خطه الذهبي)
+        var markTex = Resources.Load<Texture2D>("MenuTestArt/AurelineMark");
+        if (markTex != null)
+        {
+            var ri = new GameObject("StudioMark", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+            ri.rectTransform.SetParent(c, false);
+            ri.texture = markTex; ri.raycastTarget = false;
+            Anchor(ri.rectTransform, new Vector2(250, y - 70), new Vector2(120, 120));
+            var nm = Label(c, "Auréline Studio", 40, new Color(0.89f, 0.72f, 0.36f), TextAnchor.MiddleLeft);
+            nm.name = "StudioName";
+            var cf = Resources.Load<Font>("MenuTestFonts/Cormorant-Bold");
+            if (cf != null) nm.font = cf;
+            nm.fontStyle = FontStyle.Normal;
+            Anchor(nm.rectTransform, new Vector2(380, y - 108), new Vector2(400, 50));
+        }
     }
 
     // الغرض: يُصنَع زر.
