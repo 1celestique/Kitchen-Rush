@@ -225,24 +225,111 @@ public class MenuFun : MonoBehaviour
         lg.transform.rotation = Quaternion.LookRotation(root.position - (cam.transform.position + cam.transform.right * 2f + Vector3.up * 2f));
     }
 
-    // ===== شكل كرتوني للقائمة (مشهد MenuTest بس) =====
-    // الأزرار تصير مثل الحلاوة: حدود غامقة سميكة، تحتها طرف غامق كأنها بارزة، ولمعة فوق.
-    // الاسم: خط كرتوني، كل حرف من KITCHEN بلون، حدود غامقة، ويتمايل شوي.
-    static readonly Color CartoonInk = new Color(0.11f, 0.08f, 0.22f, 1f);
-    static readonly string[] KitchenCols = { "#FF6FA0", "#FFC94D", "#6FE0C8", "#FF8A5C", "#B79CFF", "#FF6FA0", "#7EC8FF" };
-    Font cartoonBig, cartoonSmall;
-    readonly List<RectTransform> cartoonTitle = new List<RectTransform>();
+    // ===== شكل "مرسوم باليد" للقائمة (مشهد MenuTest بس) =====
+    // مثل سبورة مطعم: خط يد، الاسم مايل شوي، والأزرار حدودها خط متقطع مهزوز كأنه مرسوم بالطباشير.
+    static readonly Color Chalk = new Color(1f, 0.984f, 0.91f);
+    static readonly Color ChalkYellow = new Color(1f, 0.82f, 0.48f);
+    static readonly Color ChalkMint = new Color(0.79f, 0.95f, 0.85f);
+    static readonly Color ChalkPink = new Color(1f, 0.66f, 0.78f);
+    Font handFont, handSmall;
+    int handSeed;
+    readonly List<RectTransform> handTitle = new List<RectTransform>();
+    static readonly Dictionary<long, Sprite> dashCache = new Dictionary<long, Sprite>();
 
-    static void Thick(Graphic g, Color c, float d)
+    // الغرض: صورة إطار متقطع مهزوز (كأنه مرسوم باليد) بمقاس الزر بالضبط.
+    static Sprite DashedFrame(int w, int h, int seed)
     {
-        var o1 = g.gameObject.AddComponent<Outline>(); o1.effectColor = c; o1.effectDistance = new Vector2(d, -d);
-        var o2 = g.gameObject.AddComponent<Outline>(); o2.effectColor = c; o2.effectDistance = new Vector2(-d * 0.7f, d * 0.7f);
+        long key = ((long)w << 32) | ((long)h << 8) | (long)(seed & 0xff);
+        Sprite sp;
+        if (dashCache.TryGetValue(key, out sp) && sp != null) return sp;
+        int pad = 6;
+        int W = w + pad * 2, H = h + pad * 2;
+        var a = new float[W * H];
+        float r = Mathf.Min(22f, h * 0.45f);
+        float x0 = pad + 2f, y0 = pad + 2f, x1 = W - pad - 2f, y1 = H - pad - 2f;
+        // نمشي على حدود المستطيل الدائري نقطة نقطة
+        var pts = new List<Vector2>();
+        var nrm = new List<Vector2>();
+        System.Action<Vector2, Vector2, float, float> arc = (c, _, a0, a1) =>
+        {
+            int n = Mathf.Max(6, Mathf.CeilToInt(r * Mathf.Abs(a1 - a0)));
+            for (int i = 0; i <= n; i++)
+            {
+                float t = Mathf.Lerp(a0, a1, i / (float)n);
+                var d = new Vector2(Mathf.Cos(t), Mathf.Sin(t));
+                pts.Add(c + d * r); nrm.Add(d);
+            }
+        };
+        System.Action<Vector2, Vector2, Vector2> line = (p0, p1, nn) =>
+        {
+            int n = Mathf.Max(1, Mathf.CeilToInt(Vector2.Distance(p0, p1)));
+            for (int i = 0; i < n; i++) { pts.Add(Vector2.Lerp(p0, p1, i / (float)n)); nrm.Add(nn); }
+        };
+        line(new Vector2(x0 + r, y0), new Vector2(x1 - r, y0), Vector2.down);
+        arc(new Vector2(x1 - r, y0 + r), Vector2.zero, -Mathf.PI * 0.5f, 0f);
+        line(new Vector2(x1, y0 + r), new Vector2(x1, y1 - r), Vector2.right);
+        arc(new Vector2(x1 - r, y1 - r), Vector2.zero, 0f, Mathf.PI * 0.5f);
+        line(new Vector2(x1 - r, y1), new Vector2(x0 + r, y1), Vector2.up);
+        arc(new Vector2(x0 + r, y1 - r), Vector2.zero, Mathf.PI * 0.5f, Mathf.PI);
+        line(new Vector2(x0, y1 - r), new Vector2(x0, y0 + r), Vector2.left);
+        arc(new Vector2(x0 + r, y0 + r), Vector2.zero, Mathf.PI, Mathf.PI * 1.5f);
+        float len = 0f, dash = 16f, gap = 9f, rad = 1.9f;
+        var rnd = new System.Random(seed);
+        float ph1 = (float)rnd.NextDouble() * 6f, ph2 = (float)rnd.NextDouble() * 6f;
+        for (int i = 0; i < pts.Count; i++)
+        {
+            if (i > 0) len += Vector2.Distance(pts[i], pts[i - 1]);
+            if (len % (dash + gap) > dash) continue;
+            // هزة خفيفة عشان يطلع مثل خط اليد
+            float wob = Mathf.Sin(len * 0.045f + ph1) * 1.4f + Mathf.Sin(len * 0.13f + ph2) * 0.6f;
+            var p = pts[i] + nrm[i] * wob;
+            int cx = Mathf.RoundToInt(p.x), cy = Mathf.RoundToInt(p.y);
+            for (int yy = cy - 3; yy <= cy + 3; yy++)
+                for (int xx = cx - 3; xx <= cx + 3; xx++)
+                {
+                    if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+                    float d = Vector2.Distance(new Vector2(xx + 0.5f, yy + 0.5f), p);
+                    float v = Mathf.Clamp01(rad + 0.5f - d);
+                    int k = yy * W + xx;
+                    if (v > a[k]) a[k] = v;
+                }
+        }
+        var tex = new Texture2D(W, H, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        var px = new Color32[W * H];
+        for (int i = 0; i < px.Length; i++) px[i] = new Color32(255, 255, 255, (byte)(a[i] * 255f));
+        tex.SetPixels32(px);
+        tex.Apply();
+        sp = Sprite.Create(tex, new Rect(0, 0, W, H), new Vector2(0.5f, 0.5f), 100f);
+        dashCache[key] = sp;
+        return sp;
     }
 
-    void CartoonUI()
+    // الغرض: نحط الإطار المتقطع على عنصر (زر أو مربع) ونخلي خلفيته خفيفة.
+    void HandFrame(Image img, Color line, Color fill, int seed)
     {
-        if (cartoonBig == null) cartoonBig = Resources.Load<Font>("MenuTestFonts/LuckiestGuy-Regular");
-        if (cartoonSmall == null) cartoonSmall = Resources.Load<Font>("MenuTestFonts/Fredoka-SemiBold");
+        var rt = img.rectTransform;
+        int w = Mathf.Max(20, Mathf.RoundToInt(rt.rect.width)), h = Mathf.Max(20, Mathf.RoundToInt(rt.rect.height));
+        var fr = new GameObject("HandFrame", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+        fr.transform.SetParent(rt, false);
+        fr.transform.SetAsFirstSibling();
+        fr.sprite = DashedFrame(w, h, seed);
+        fr.type = Image.Type.Simple;
+        fr.color = line;
+        fr.raycastTarget = false;
+        fr.gameObject.AddComponent<Styled>();
+        var fr2 = fr.rectTransform;
+        fr2.anchorMin = Vector2.zero; fr2.anchorMax = Vector2.one;
+        fr2.offsetMin = new Vector2(-6f, -6f); fr2.offsetMax = new Vector2(6f, 6f);
+        img.color = fill;
+        foreach (var e in img.GetComponents<Shadow>()) e.enabled = false;
+    }
+
+    void HandDrawnUI()
+    {
+        if (handFont == null) handFont = Resources.Load<Font>("MenuTestFonts/GochiHand-Regular");
+        if (handSmall == null) handSmall = Resources.Load<Font>("MenuTestFonts/PatrickHand-Regular");
+        if (handFont == null) return;
         foreach (var canvas in FindObjectsByType<Canvas>(FindObjectsInactive.Exclude))
         {
             if (canvas.name != "Menu UI") continue;
@@ -253,71 +340,49 @@ public class MenuFun : MonoBehaviour
                 if (img == null || img.GetComponent<Styled>() == null || b.GetComponent<Cartooned>() != null) continue;
                 b.gameObject.AddComponent<Cartooned>();
                 var c = img.color;
-                // الأزرار الشفافة تصير ملونة صلبة (الكرتون ما فيه زجاج)
-                if (c.a < 0.8f) c = new Color(0.36f, 0.4f, 0.86f, 1f);
-                c.a = 1f;
-                img.color = c;
-                var sh = b.GetComponent<Shadow>();
-                if (sh != null && !(sh is Outline)) { sh.effectColor = new Color(c.r * 0.55f, c.g * 0.5f, c.b * 0.6f, 1f); sh.effectDistance = new Vector2(0f, -9f); }
-                var ol = b.gameObject.AddComponent<Outline>();
-                ol.effectColor = CartoonInk; ol.effectDistance = new Vector2(3.5f, -3.5f);
-                // لمعة فوق
-                var rt = (RectTransform)b.transform;
-                var gl = new GameObject("Gloss", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
-                gl.transform.SetParent(rt, false);
-                gl.transform.SetAsFirstSibling();
-                gl.sprite = img.sprite; gl.type = Image.Type.Sliced;
-                gl.color = new Color(1f, 1f, 1f, 0.3f);
-                gl.raycastTarget = false;
-                gl.gameObject.AddComponent<Styled>();
-                var gr = gl.rectTransform;
-                gr.anchorMin = new Vector2(0f, 0.55f); gr.anchorMax = new Vector2(1f, 1f);
-                gr.offsetMin = new Vector2(10f, 0f); gr.offsetMax = new Vector2(-10f, -6f);
-                foreach (var t in b.GetComponentsInChildren<Text>(true))
-                {
-                    bool small = t.fontSize < 20;
-                    t.font = small ? cartoonSmall : cartoonBig;
-                    if (!small) { t.fontSize = Mathf.RoundToInt(t.fontSize * 1.08f); Thick(t, CartoonInk, 2.5f); }
-                    t.color = Color.white;
-                }
+                float sat = Mathf.Max(c.r, c.g, c.b) - Mathf.Min(c.r, c.g, c.b);
+                bool strong = c.a > 0.8f && sat > 0.3f;   // الأزرار الملونة (PLAY، القصة المختارة...)
+                Color line = strong ? ChalkYellow : Chalk;
+                Color fill = strong ? new Color(c.r, c.g, c.b, 0.05f) : new Color(0f, 0f, 0f, 0f);
+                HandFrame(img, line, fill, ++handSeed);
             }
-            // باقي الكلام (العنوان والمعلومات)
+            // مربعات الكود والغرفة والمرحلة واللاعبين
+            foreach (var img in canvas.GetComponentsInChildren<Image>(true))
+            {
+                var n = img.name;
+                if ((n != "CodeBox" && n != "Code" && n != "LevelPick" && n != "Player") || img.GetComponent<Cartooned>() != null) continue;
+                img.gameObject.AddComponent<Cartooned>();
+                HandFrame(img, n == "Player" ? ChalkMint : Chalk, new Color(0f, 0f, 0f, 0f), ++handSeed);
+            }
+            // الكلام
             foreach (var t in canvas.GetComponentsInChildren<Text>(true))
             {
-                if (t == bubble || t.GetComponent<Cartooned>() != null || t.GetComponentInParent<Button>() != null) continue;
+                if (t == bubble || t.GetComponent<Cartooned>() != null) continue;
                 t.gameObject.AddComponent<Cartooned>();
+                foreach (var e in t.GetComponents<Shadow>()) e.enabled = false;
                 bool isTitle = t.transform.parent != null && t.transform.parent.name == "Title";
                 if (isTitle)
                 {
-                    cartoonTitle.Add(t.rectTransform);
-                    foreach (var e in t.GetComponents<Shadow>()) Destroy(e);
-                    t.font = cartoonBig;
-                    if (t.fontSize >= 110)
-                    {
-                        var sb = new System.Text.StringBuilder();
-                        string w = "KITCHEN";
-                        for (int i = 0; i < w.Length; i++) sb.Append("<color=").Append(KitchenCols[i % KitchenCols.Length]).Append('>').Append(w[i]).Append("</color>");
-                        t.supportRichText = true;
-                        t.text = sb.ToString();
-                        t.color = Color.white;
-                        t.fontSize = 132;
-                    }
-                    else { t.color = new Color(1f, 0.96f, 0.86f); t.fontSize = 92; }
-                    Thick(t, CartoonInk, 6f);
-                    var drop = t.gameObject.AddComponent<Shadow>();
-                    drop.effectColor = new Color(0.05f, 0.03f, 0.12f, 0.9f); drop.effectDistance = new Vector2(4f, -12f);
+                    handTitle.Add(t.rectTransform);
+                    t.font = handFont;
+                    if (t.fontSize >= 110) { t.text = "Kitchen"; t.fontSize = 150; t.color = ChalkYellow; t.rectTransform.offsetMax = new Vector2(t.rectTransform.offsetMax.x, -78f); }
+                    else { t.text = "Blue Orbit"; t.fontSize = 104; t.color = Chalk; }
+                    continue;
                 }
-                else if (t.font != null)
-                {
-                    t.font = t.fontSize < 24 ? cartoonSmall : cartoonBig;
-                    var o = t.gameObject.AddComponent<Outline>(); o.effectColor = CartoonInk; o.effectDistance = new Vector2(1.5f, -1.5f);
-                }
+                bool small = t.fontSize < 22;
+                t.font = small ? handSmall : handFont;
+                t.fontSize = Mathf.RoundToInt(t.fontSize * (small ? 1.2f : 1.25f));
+                var c = t.color;
+                float lum = c.r * 0.3f + c.g * 0.59f + c.b * 0.11f;
+                if (lum < 0.5f) t.color = new Color(Chalk.r, Chalk.g, Chalk.b, c.a);
+                // المعلومات الصغيرة تحت بلون نعناعي
+                if (t.GetComponentInParent<Button>() == null && small) t.color = new Color(ChalkMint.r, ChalkMint.g, ChalkMint.b, 0.9f);
             }
         }
-        // الاسم يتمايل شوي
-        cartoonTitle.RemoveAll(r => r == null);
-        for (int i = 0; i < cartoonTitle.Count; i++)
-            cartoonTitle[i].localRotation = Quaternion.Euler(0f, 0f, 3f + Mathf.Sin(Time.unscaledTime * 1.3f + i * 1.2f) * 1.8f);
+        // الاسم مايل شوي ويتحرك بهدوء
+        handTitle.RemoveAll(r => r == null);
+        for (int i = 0; i < handTitle.Count; i++)
+            handTitle[i].localRotation = Quaternion.Euler(0f, 0f, 3f + Mathf.Sin(Time.unscaledTime * 1.1f + i * 1.4f) * 1.2f);
     }
 
     // الغرض: كوكب زجاجي شفاف، جواه أرض صغيرة (عشب ووردي) وكاونتر مطبخ وتوليب وأضواء صغيرة.
@@ -661,6 +726,7 @@ public class MenuFun : MonoBehaviour
         int wantLook = MainMenu.Mode == 2 ? NetPlayer.MyLook : 0;
         if (nina != null && ninaH > 0f && wantLook != shownLook) SwapLook(wantLook);
         Restyle();
+        if (glass) HandDrawnUI();
         AnimateOrbit();
         Clicks(mouse);
         AnimateNina();
