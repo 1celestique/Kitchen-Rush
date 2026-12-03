@@ -185,6 +185,8 @@ public class MainMenu : MonoBehaviour
     // الغرض: تُقرَأ أزرار القائمة.
     void Update()
     {
+        // وقت مقدمة الشعارات ما نسمع للأزرار
+        if (Splash.Active) return;
         var kd = Keyboard.current;
         // غرفة الأونلاين تتحدث لما يدخل أو يطلع أحد
         if (mode == 2 && lobby && root != null && (OnlineSession.PlayerCount != shownPlayers || LooksKey() != shownLooks)) Rebuild();

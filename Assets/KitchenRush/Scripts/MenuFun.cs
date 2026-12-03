@@ -670,6 +670,8 @@ public class MenuFun : MonoBehaviour
     {
         foreach (var canvas in FindObjectsByType<Canvas>(FindObjectsInactive.Exclude))
         {
+            // مقدمة الشعارات وعلامة اليد لهم ألوانهم، ما نلونهم
+            if (canvas.GetComponent<Splash>() != null || canvas.name == "Pad Marker") continue;
             foreach (var t in canvas.GetComponentsInChildren<Text>(true))
             {
                 if (t.GetComponent<Styled>() != null || (bubble != null && t == bubble)) continue;
