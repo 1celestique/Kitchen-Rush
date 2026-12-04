@@ -210,7 +210,7 @@ public class MainMenu : MonoBehaviour
         var k = Keyboard.current;
         if (k != null)
         {
-            if (modal == null && mode == 0 && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)) PlayStory();
+            if (modal == null && mode == 0 && Time.frameCount - modeFrame > 1 && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)) PlayStory();
             if (modal == null && (k.rightArrowKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame)) ChangeSkin(1);
             if (modal == null && (k.leftArrowKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame)) ChangeSkin(-1);
             if (k.escapeKey.wasPressedThisFrame && modal != null) CloseModal();
@@ -219,7 +219,7 @@ public class MainMenu : MonoBehaviour
         if (modal != null && Pad.Back) CloseModal();
         if (preview != null)
             preview.rotation = Quaternion.Euler(0f, baseYaw + Mathf.Sin(Time.time * 0.6f) * 22f, 0f);
-        if (title != null) title.anchoredPosition = new Vector2(title.anchorMin.x > 0.5f ? 110 - MenuFun.ColumnRight : 110, -70 + Mathf.Sin(Time.time * 1.6f) * 5f);
+        if (title != null) title.anchoredPosition = new Vector2(title.anchorMin.x > 0.5f ? (MenuFun.Glass ? -110 : 110 - MenuFun.ColumnRight) : 110, -70 + Mathf.Sin(Time.time * 1.6f) * 5f);
     }
 
     // الغرض: تُشغَّل القصة.
@@ -710,10 +710,12 @@ public class MainMenu : MonoBehaviour
     Color AccentDark { get { return mode == 1 ? new Color(0.45f, 0.08f, 0.14f) : (mode == 2 ? new Color(0.1f, 0.35f, 0.4f) : PinkDark); } }
 
     // الغرض: يُبدَّل الطور، وتُعاد الصفحة بألوانه وجوه وموسيقاه.
+    int modeFrame = -10;   // متى تبدل الطور (عشان Enter اللي ضغط تبويب Story ما يشغّل اللعبة بنفس اللحظة)
     void SwitchMode(int m)
     {
         if (m == mode) return;
         mode = m;
+        modeFrame = Time.frameCount;
         lobby = false;
         KitchenAudio.Play("click");
         Rebuild();

@@ -10,6 +10,8 @@ public static class Pad
 {
     // الغرض: هل آخر شي استخدمته اللاعبة كان اليد؟ (عشان التلميحات تكتب أزرار اليد)
     public static bool Active;
+    static bool TestPad;
+    public static bool TestKeys { get { return TestPad; } }
     static int seen = -1;
 
     static Gamepad G { get { return Gamepad.current; } }
@@ -19,6 +21,10 @@ public static class Pad
     {
         if (seen == Time.frameCount) return;
         seen = Time.frameCount;
+        // F2 بالمحرر بس: نجرب وضع اليد بالكيبورد (الأسهم و Enter) بدون ما يرجع لوضع الكيبورد
+        var kb = Keyboard.current;
+        if (Application.isEditor && kb != null && kb.f2Key.wasPressedThisFrame) { TestPad = !TestPad; Active = TestPad; }
+        if (TestPad) { Active = true; return; }
         var g = G;
         if (g != null)
         {
@@ -92,6 +98,49 @@ public static class Pad
 public class PadUI : MonoBehaviour
 {
     string lastPad = "";
+    bool typing;
+    Vector2 lastDir, navDir;
+    GameObject navFrom, lastSel;
+    int navFrame, selFrame;
+
+    static Vector2 ScreenCenter(RectTransform r)
+    {
+        // زر كلام بس: نوخذ مكان الكلام (هو اللي تشوفينه)
+        var im = r.GetComponent<Image>();
+        if (im != null && im.color.a < 0.05f)
+        {
+            Text best = null; float pw = 0f;
+            foreach (var tx in r.GetComponentsInChildren<Text>()) if (tx.enabled && tx.preferredWidth > pw) { pw = tx.preferredWidth; best = tx; }
+            if (best != null && best.transform != r && pw > 8f) r = best.rectTransform;
+        }
+        var cvs = r.GetComponentInParent<Canvas>();
+        Camera cam = cvs != null && cvs.renderMode != RenderMode.ScreenSpaceOverlay ? cvs.worldCamera : null;
+        var wc = new Vector3[4];
+        r.GetWorldCorners(wc);
+        return (RectTransformUtility.WorldToScreenPoint(cam, wc[0]) + RectTransformUtility.WorldToScreenPoint(cam, wc[2])) * 0.5f;
+    }
+
+    // الغرض: أقرب زر بالاتجاه اللي ضغطتيه (حسب مكانه على الشاشة الحين).
+    static Selectable Nearest(RectTransform from, Vector2 dir, bool modalOnly)
+    {
+        if (from == null) return null;
+        Vector2 c0 = ScreenCenter(from);
+        Selectable best = null; float bestS = float.MaxValue;
+        foreach (var s in Selectable.allSelectablesArray)
+        {
+            if (s == null || s.transform == from || !s.IsInteractable() || !s.gameObject.activeInHierarchy) continue;
+            if (modalOnly && !InModal(s.transform)) continue;
+            var rt = s.transform as RectTransform;
+            if (rt == null) continue;
+            Vector2 d = ScreenCenter(rt) - c0;
+            float along = Vector2.Dot(d, dir);
+            if (along < 12f) continue;
+            float side = Mathf.Abs(d.x * dir.y - d.y * dir.x);
+            float sc = along + side * 2f;
+            if (sc < bestS) { bestS = sc; best = s; }
+        }
+        return best;
+    }
 
     void Update()
     {
@@ -111,7 +160,38 @@ public class PadUI : MonoBehaviour
             ShowMarker(null);
             return;
         }
-        if (cur != null && cur.activeInHierarchy)
+        // لو فيه نافذة مفتوحة والاختيار باقي على زر وراها، ننقله لداخل النافذة
+        bool modalOpen = false;
+        foreach (var s in Selectable.allSelectablesArray)
+            if (s != null && s.IsInteractable() && s.gameObject.activeInHierarchy && InModal(s.transform)) { modalOpen = true; break; }
+        // خانة الكود: لما توصلين لها باليد كانت تبدأ الكتابة على طول وتعلق (ما تقدرين تطلعين منها بالعصا).
+        // الحين: توقفين عليها عادي، و ✕ تبدأ الكتابة، والعصا تطلعك منها.
+        var inf = cur != null ? cur.GetComponent<InputField>() : null;
+        if (inf != null)
+        {
+            if (Pad.Confirm) { typing = true; inf.ActivateInputField(); }
+            else if (mv.magnitude > 0.5f) typing = false;
+            if (!typing && inf.isFocused) inf.DeactivateInputField();
+        }
+        else typing = false;
+        // لو ضغطتي اتجاه وما تحرك الاختيار (مثلاً من JOIN لفوق بعد ما انعكست الشاشة): ننقله لأقرب زر بذاك الاتجاه
+        Vector2 nv = mv;
+        if (Pad.TestKeys) { var kb = UnityEngine.InputSystem.Keyboard.current; if (kb != null) nv += new Vector2((kb.rightArrowKey.isPressed ? 1 : 0) - (kb.leftArrowKey.isPressed ? 1 : 0), (kb.upArrowKey.isPressed ? 1 : 0) - (kb.downArrowKey.isPressed ? 1 : 0)); }
+        Vector2 dir = nv.magnitude > 0.6f ? (Mathf.Abs(nv.x) > Mathf.Abs(nv.y) ? new Vector2(Mathf.Sign(nv.x), 0f) : new Vector2(0f, Mathf.Sign(nv.y))) : Vector2.zero;
+        if (cur != lastSel) { lastSel = cur; selFrame = Time.frameCount; }
+        if (dir != Vector2.zero && lastDir == Vector2.zero && cur != null) { navFrom = cur; navDir = dir; navFrame = Time.frameCount; }
+        lastDir = dir;
+        if (navFrom != null && Time.frameCount >= navFrame + 3)
+        {
+            // بس لو Unity ما حرّك الاختيار بنفسه (عشان ما نتحرك خطوتين)
+            if (cur == navFrom && selFrame < navFrame && (inf == null || !typing))
+            {
+                var nx = Nearest(cur.transform as RectTransform, navDir, modalOpen);
+                if (nx != null) { es.SetSelectedGameObject(nx.gameObject); cur = nx.gameObject; }
+            }
+            navFrom = null;
+        }
+        if (cur != null && cur.activeInHierarchy && (!modalOpen || InModal(cur.transform)))
         {
             var sel = cur.GetComponent<Selectable>();
             if (sel != null && sel.IsInteractable()) { ShowMarker(cur.transform as RectTransform); return; }
@@ -158,20 +238,26 @@ public class PadUI : MonoBehaviour
         bool on = target != null && target.gameObject.activeInHierarchy;
         frameImg.enabled = on; starImg.enabled = on;
         if (!on) return;
-        // مكان الزر على الشاشة
+        // الأزرار اللي بدون خلفية (كلام بس): الإطار على قد الكلام
+        var img = target.GetComponent<Image>();
+        // الكلام الأطول بالزر (خانة الكود: الكلام اللي تكتبينه فاضي، فناخذ "CODE" اللي ورا)
+        Text txt = null; float pw = 0f;
+        foreach (var tx in target.GetComponentsInChildren<Text>())
+            if (tx.enabled && tx.preferredWidth > pw) { pw = tx.preferredWidth; txt = tx; }
+        bool textOnly = img != null && img.color.a < 0.05f && txt != null && pw > 8f;
+        // مكان الزر على الشاشة. لو الزر كلام بس ناخذ مكان الكلام نفسه
+        // (بعد ما تنعكس الشاشة بالأونلاين الكلام ينتقل يمين بس مربع الزر يبقى مكانه)
+        RectTransform box = textOnly && txt.transform != target ? txt.rectTransform : target;
         var cvs = target.GetComponentInParent<Canvas>();
         Camera cam = cvs != null && cvs.renderMode != RenderMode.ScreenSpaceOverlay ? cvs.worldCamera : null;
         var wc = new Vector3[4];
-        target.GetWorldCorners(wc);
+        box.GetWorldCorners(wc);
         Vector2 a = RectTransformUtility.WorldToScreenPoint(cam, wc[0]), b = RectTransformUtility.WorldToScreenPoint(cam, wc[2]);
         float x0 = a.x, x1 = b.x;
-        // الأزرار اللي بدون خلفية (كلام بس): الإطار على قد الكلام
-        var img = target.GetComponent<Image>();
-        var txt = target.GetComponentInChildren<Text>();
-        if (img != null && img.color.a < 0.05f && txt != null)
+        if (textOnly)
         {
-            float sc = (b.x - a.x) / Mathf.Max(1f, target.rect.width);
-            float tw = Mathf.Min(txt.preferredWidth * sc, b.x - a.x);
+            float sc = (b.x - a.x) / Mathf.Max(1f, box.rect.width);
+            float tw = Mathf.Max(Mathf.Min(pw * sc, b.x - a.x), Mathf.Min(120f, b.x - a.x));
             var al = txt.alignment;
             bool left = al == TextAnchor.MiddleLeft || al == TextAnchor.UpperLeft || al == TextAnchor.LowerLeft;
             bool right = al == TextAnchor.MiddleRight || al == TextAnchor.UpperRight || al == TextAnchor.LowerRight;

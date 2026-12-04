@@ -65,6 +65,7 @@ public class MenuFun : MonoBehaviour
     readonly List<Transform> twinkles = new List<Transform>();
     // نسخة التجربة: كوكب زجاجي ونينا جواه (صار هو الأساسي: MainMenu و MenuTest)
     bool glass;
+    public static bool Glass;   // الواجهة الجديدة (الكوكب الزجاجي)
     Transform insideT, orbitRoot;
     float orbitD;
 
@@ -103,7 +104,7 @@ public class MenuFun : MonoBehaviour
 
         float D = 3.2f;
         viewH = 2f * D * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
-        { string sn = SceneManager.GetActiveScene().name; glass = sn == "MenuTest" || sn == "MainMenu"; }
+        { string sn = SceneManager.GetActiveScene().name; glass = sn == "MenuTest" || sn == "MainMenu"; Glass = glass; }
         // نسخة الزجاج: الكاميرا تطالع قدام تقريباً (مو من فوق) عشان نشوف وجه نينا جوا الكوكب
         if (glass)
         {

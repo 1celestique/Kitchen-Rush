@@ -117,7 +117,16 @@ public class IntroCutscene : MonoBehaviour
             for (int i = 0; i < 4; i++) yield return null;
             Transform hip3d = null;
             foreach (var tr in nina.GetComponentsInChildren<Transform>(true)) if (tr.name.EndsWith("Hips")) { hip3d = tr; break; }
-            if (hip3d != null) nina.position += Vector3.up * (seat.y + 0.08f - hip3d.position.y);
+            // ارتفاع مخدة الكنبة الحقيقي (بعد ما صارت الكنبة الجديدة أطول من القديمة)
+            float top = seat.y;
+            foreach (var r in FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (r.name != "Seat_Cushion") continue;
+                var sb = r.bounds;
+                if (seat.x < sb.min.x - 0.1f || seat.x > sb.max.x + 0.1f || seat.z < sb.min.z - 0.15f || seat.z > sb.max.z + 0.15f) continue;
+                top = Mathf.Max(top, sb.max.y);
+            }
+            if (hip3d != null) nina.position += Vector3.up * (top + 0.09f - hip3d.position.y);
             yield return null;
             Vector3 fwd = nina.forward;
             if (sketch != null)
@@ -214,8 +223,13 @@ public class IntroCutscene : MonoBehaviour
             case 3:
                 if (granny != null)
                 {
-                    look = granny.position + Vector3.up * 0.95f;
-                    pos = granny.position + granny.forward * 1.6f + Vector3.up * 1.1f + Vector3.Cross(Vector3.up, granny.forward) * 0.4f;
+                    // نصوب على راسها الحقيقي (الموديل الـ 3D) عشان يبان وجهها مو بس شعرها
+                    Transform gh = null;
+                    foreach (var tr in granny.GetComponentsInChildren<Transform>()) if (tr.name.EndsWith(":Head")) { gh = tr; break; }
+                    if (gh == null) foreach (var tr in granny.GetComponentsInChildren<Transform>()) if (tr.name == "Head") { gh = tr; break; }
+                    Vector3 hd = gh != null ? gh.position : granny.position + Vector3.up * 0.95f;
+                    look = hd + Vector3.down * 0.1f;
+                    pos = hd + granny.forward * 1.4f + Vector3.down * 0.32f + Vector3.Cross(Vector3.up, granny.forward) * 0.35f;
                 }
                 else { look = n; pos = n + new Vector3(0f, 1.5f, -3f); }
                 break;
@@ -228,6 +242,21 @@ public class IntroCutscene : MonoBehaviour
                 pos = c + new Vector3(0.0f, 1.05f, -4.4f);
                 break;
         }
+    }
+
+    // الجدة حركة جلوسها راسها منزل لتحت، فما يبان وجهها: نرفع راسها شوي (تطالع نينا)
+    Transform grannyHead;
+    bool grannyHeadLooked;
+    void LateUpdate()
+    {
+        if (granny == null) return;
+        if (!grannyHeadLooked)
+        {
+            grannyHeadLooked = true;
+            foreach (var tr in granny.GetComponentsInChildren<Transform>()) if (tr.name.EndsWith(":Head")) { grannyHead = tr; break; }
+        }
+        if (grannyHead == null) { if (Time.frameCount % 30 == 0) grannyHeadLooked = false; return; }
+        grannyHead.rotation = Quaternion.AngleAxis(-30f, granny.right) * grannyHead.rotation;
     }
 
     // الغرض: تُحرَّك الصورة حركة تقريب بطيئة.

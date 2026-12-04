@@ -16,6 +16,7 @@ public class CutsceneFixes : MonoBehaviour
 
     static void OnLoaded(Scene s, LoadSceneMode m)
     {
+        if (Object.FindAnyObjectByType<SeatLift>() == null) new GameObject("SeatLift").AddComponent<SeatLift>();
         if (GameObject.Find("Truck_Keys") == null && GameObject.Find("DiningTable") == null) return;
         new GameObject("CutsceneFixes").AddComponent<CutsceneFixes>();
     }
@@ -61,6 +62,93 @@ public class CutsceneFixes : MonoBehaviour
             Vector3 d = a.transform.position - c; d.y = 0f;
             if (d.sqrMagnitude < 0.0001f) continue;
             a.transform.position += d.normalized * 0.14f;
+        }
+    }
+}
+
+// الغرض: الشخصيات الجالسة (على الكنبة والكرسي والكراسي) كانت غاطسة داخل المقعد.
+// كل فريم نشوف وش المقعد اللي تحت حوضها، ونرفع الموديل لين يصير قاعد فوقه بالضبط.
+public class SeatLift : MonoBehaviour
+{
+    class Sitter { public Transform skin; public System.Func<bool> sit; public Transform hips; public float lift; }
+    readonly System.Collections.Generic.List<Sitter> sitters = new System.Collections.Generic.List<Sitter>();
+    readonly System.Collections.Generic.List<Bounds> seats = new System.Collections.Generic.List<Bounds>();
+    float nextScan;
+
+    static bool SeatName(Transform t)
+    {
+        for (int i = 0; t != null && i < 4; i++, t = t.parent)
+        {
+            string n = t.name.ToLower();
+            if (n.Contains("seat") || n.Contains("cushion") || n.Contains("chair") || n.Contains("sofa") || n.Contains("couch") || n.Contains("stool") || n.Contains("bench")) return true;
+        }
+        return false;
+    }
+
+    void Scan()
+    {
+        nextScan = Time.time + 2f;
+        seats.Clear();
+        foreach (var r in FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+        {
+            if (!r.enabled || r.GetComponentInParent<Skin3D>() != null || r.GetComponentInParent<Nina3D>() != null || r.GetComponentInParent<ChibiAnim>() != null) continue;
+            if (!SeatName(r.transform)) continue;
+            var b = r.bounds;
+            // المقعد نفسه: قطعة مسطحة (مو الظهر ولا الرجول)
+            if (b.size.y > 0.26f || b.size.x < 0.22f || b.size.z < 0.22f) continue;
+            seats.Add(b);
+        }
+        foreach (var sk in FindObjectsByType<Skin3D>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+        {
+            var k = sk;
+            Add(sk.transform, () => k.forceSit || (k.source != null && k.source.mode == ChibiAnim.Mode.Sit));
+        }
+        foreach (var n3 in FindObjectsByType<Nina3D>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+        {
+            var k = n3;
+            Add(n3.transform, () => k.source != null && k.source.mode == ChibiAnim.Mode.Sit);
+        }
+        sitters.RemoveAll(x => x.skin == null);
+    }
+
+    void Add(Transform model, System.Func<bool> sit)
+    {
+        if (sitters.Exists(x => x.skin == model)) return;
+        // نينا بالمقدمة: المقدمة نفسها تقعدها على الكنبة بالضبط
+        var ic = FindAnyObjectByType<IntroCutscene>();
+        if (ic != null && ic.nina != null && model.IsChildOf(ic.nina)) return;
+        Transform h = null;
+        var an = model.GetComponentInChildren<Animator>();
+        if (an != null && an.isHuman) h = an.GetBoneTransform(HumanBodyBones.Hips);
+        if (h == null) foreach (var t in model.GetComponentsInChildren<Transform>(true)) if (t.name.EndsWith("Hips")) { h = t; break; }
+        if (h != null) sitters.Add(new Sitter { skin = model, sit = sit, hips = h });
+    }
+
+    void LateUpdate()
+    {
+        if (Time.time > nextScan) Scan();
+        foreach (var st in sitters)
+        {
+            if (st.skin == null || st.hips == null) continue;
+            bool sit = st.sit();
+            Vector3 hp = st.hips.position;
+            float baseY = hp.y - st.lift;
+            float want = 0f;
+            if (sit)
+            {
+                float top = float.NegativeInfinity;
+                foreach (var b in seats)
+                {
+                    if (hp.x < b.min.x - 0.1f || hp.x > b.max.x + 0.1f || hp.z < b.min.z - 0.1f || hp.z > b.max.z + 0.1f) continue;
+                    if (b.max.y < baseY - 0.4f || b.max.y > baseY + 0.45f) continue;
+                    top = Mathf.Max(top, b.max.y);
+                }
+                if (!float.IsNegativeInfinity(top)) want = Mathf.Max(0f, top + 0.09f - baseY);
+            }
+            float nl = Mathf.Lerp(st.lift, want, 1f - Mathf.Exp(-10f * Time.deltaTime));
+            if (Mathf.Abs(want - st.lift) > 0.2f) nl = want;
+            st.skin.position += Vector3.up * (nl - st.lift);
+            st.lift = nl;
         }
     }
 }
