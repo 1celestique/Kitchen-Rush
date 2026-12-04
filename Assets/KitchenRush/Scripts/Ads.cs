@@ -54,6 +54,16 @@ public class Ads : MonoBehaviour
         Debug.Log("Ads mode: " + mode);
     }
 
+    // بالمحرر بس: F12 = إعلان تجريبي بملء الشاشة، Shift+F12 = إعلان بمكافأة (للتجربة)
+    void Update()
+    {
+        if (!Application.isEditor || showing || mode != Mode.Test) return;
+        var k = UnityEngine.InputSystem.Keyboard.current;
+        if (k == null || !k.f12Key.wasPressedThisFrame) return;
+        if (k.shiftKey.isPressed) { Pause(); ShowRewarded(ok => Debug.Log("Test rewarded ad closed, reward = " + ok)); }
+        else ShowInterstitial(() => Debug.Log("Test full-screen ad closed"));
+    }
+
     // ===== أماكن الإعلانات في اللعبة =====
 
     // الغرض: تنحسب مرحلة خلصت (في القصة بس).
@@ -291,35 +301,122 @@ public class Ads : MonoBehaviour
     }
 
     // الغرض: إعلان تجريبي يوضح مكان الإعلان الحقيقي (للتجربة قبل ما تنحط مفاتيح الشركة).
+    // فيه: تايمر متى يخلص، شريط تقدم، وزر X فوق.
+    // - الإعلان العادي: X يتفعل بعد 3 ثواني، والإعلان يخلص لحاله لما يخلص الوقت.
+    // - إعلان المكافأة: X موجود من البداية، بس لو ضغطتيه قبل لا يخلص يسألك
+    //   "تبين تتخطين؟ بتخسرين الجائزة" (كملي المشاهدة / تخطي). ولو كملتي للآخر تاخذين الجائزة.
     IEnumerator TestAd(bool rewarded, Action<bool> done)
     {
         var root = MakeCanvas();
+        // الإعلان يغطي الشاشة كلها (مو شفاف مثل نافذة السؤال)
+        root.GetChild(0).GetComponent<Image>().color = new Color(0.03f, 0.03f, 0.07f, 1f);
+        float total = rewarded ? AdLength : 6f;
+        float skipAfter = rewarded ? 0f : 3f;
+
+        // محتوى الإعلان (إعلان عن لعبتنا نفسها)
         var card = Box(root, new Color(0.13f, 0.12f, 0.25f));
         card.sizeDelta = new Vector2(1100, 620);
-        Label(card, "TEST AD", 30, new Color(1f, 0.8f, 0.4f), new Vector2(0, 250), new Vector2(1000, 50));
-        Label(card, rewarded ? "Rewarded ad" : "Full-screen ad", 64, Color.white, new Vector2(0, 150), new Vector2(1000, 90));
-        Label(card, "A real ad will play here once the company\nconnects its ads account (LevelPlay).", 32, new Color(0.85f, 0.85f, 0.95f), new Vector2(0, 20), new Vector2(1000, 120));
-        var count = Label(card, "", 34, new Color(1f, 0.8f, 0.4f), new Vector2(0, -110), new Vector2(1000, 60));
-        bool closed = false, skipped = false;
-        Button close = null;
-        if (rewarded) Btn(card, "SKIP (no reward)", new Vector2(0, -230), new Vector2(380, 80), new Color(0.4f, 0.38f, 0.48f), () => { skipped = true; closed = true; });
-        UIFonts.Apply(root.gameObject);
+        Label(card, "TEST AD", 28, new Color(1f, 0.8f, 0.4f), new Vector2(0, 255), new Vector2(1000, 50));
+        Label(card, rewarded ? "Rewarded ad" : "Full-screen ad", 64, Color.white, new Vector2(0, 160), new Vector2(1000, 90));
+        Label(card, "A real ad will play here once the company\nconnects its ads account (LevelPlay).", 32, new Color(0.85f, 0.85f, 0.95f), new Vector2(0, 30), new Vector2(1000, 120));
+        var status = Label(card, rewarded ? "Watch to the end to get +" + C.continueExtraSeconds + " seconds" : "", 32, new Color(1f, 0.8f, 0.4f), new Vector2(0, -110), new Vector2(1000, 60));
 
-        float wait = rewarded ? 5f : 3f;
+        // شريط التقدم تحت الإعلان
+        var barBg = Box(card, new Color(1f, 1f, 1f, 0.15f));
+        barBg.anchoredPosition = new Vector2(0, -215); barBg.sizeDelta = new Vector2(900, 14);
+        var bar = Box(barBg, Pink);
+        bar.anchorMin = new Vector2(0f, 0f); bar.anchorMax = new Vector2(0f, 1f); bar.pivot = new Vector2(0f, 0.5f);
+        bar.anchoredPosition = Vector2.zero; bar.sizeDelta = Vector2.zero;
+
+        // التايمر (فوق يسار): متى يخلص الإعلان
+        var pill = Box(root, new Color(0f, 0f, 0f, 0.55f));
+        pill.anchorMin = pill.anchorMax = new Vector2(0f, 1f); pill.pivot = new Vector2(0f, 1f);
+        pill.anchoredPosition = new Vector2(40, -40); pill.sizeDelta = new Vector2(330, 70);
+        var timer = Label(pill, "", 30, Color.white, Vector2.zero, new Vector2(330, 70));
+
+        // زر X (فوق يمين)
+        bool xPressed = false;
+        var xb = Btn(root, "X", Vector2.zero, new Vector2(84, 84), new Color(0f, 0f, 0f, 0.6f), () => xPressed = true);
+        var xr = (RectTransform)xb.transform;
+        xr.anchorMin = xr.anchorMax = new Vector2(1f, 1f); xr.pivot = new Vector2(1f, 1f);
+        xr.anchoredPosition = new Vector2(-40, -40);
+        var xText = xb.GetComponentInChildren<Text>();
+        xText.fontSize = 40;
+        UIFonts.Apply(root.gameObject);
+        UnityEngine.EventSystems.EventSystem.current?.SetSelectedGameObject(xb.gameObject);
+
         float t = 0f;
-        while (!closed && t < wait)
+        bool finished = false, skipped = false;
+        while (!finished)
         {
-            count.text = rewarded ? "Reward in " + Mathf.CeilToInt(wait - t) + "..." : "You can close it in " + Mathf.CeilToInt(wait - t) + "...";
+            float left = Mathf.Max(0f, total - t);
+            bool canX = t >= skipAfter;
+            xb.interactable = canX;
+            xText.text = canX ? "X" : Mathf.CeilToInt(skipAfter - t).ToString();
+            timer.text = "Ad ends in " + Mathf.CeilToInt(left) + "s";
+            bar.sizeDelta = new Vector2(900f * Mathf.Clamp01(t / total), 0f);
+
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            if (canX && (Pad.Back || (kb != null && kb.escapeKey.wasPressedThisFrame))) xPressed = true;
+            if (xPressed)
+            {
+                xPressed = false;
+                if (!rewarded) { skipped = true; break; }
+                else
+                {
+                    // نسأل قبل التخطي (والتايمر يوقف)
+                    int ans = 0;
+                    yield return StartCoroutine(AskSkip(root, a => ans = a));
+                    if (ans == 2) { skipped = true; break; }
+                    UnityEngine.EventSystems.EventSystem.current?.SetSelectedGameObject(xb.gameObject);
+                    yield return null;
+                    continue;
+                }
+            }
+            if (left <= 0f) finished = true;
             t += Time.unscaledDeltaTime;
             yield return null;
         }
-        if (!rewarded && !closed)
+
+        Debug.Log("Ad " + (skipped ? "skipped" : "finished") + " after " + t.ToString("0.0") + "s");
+        if (rewarded && !skipped)
         {
-            count.text = "";
-            close = Btn(card, "CLOSE  X", new Vector2(0, -230), new Vector2(300, 80), Pink, () => closed = true);
-            UIFonts.Apply(close.gameObject);
-            while (!closed) yield return null;
+            // خلصت المشاهدة: الجائزة
+            status.text = "Reward earned!  +" + C.continueExtraSeconds + " seconds";
+            status.color = new Color(0.55f, 0.95f, 0.65f);
+            timer.text = "Ad finished";
+            yield return new WaitForSecondsRealtime(1.2f);
         }
         done(rewarded && !skipped);
+    }
+
+    // طول إعلان المكافأة التجريبي (ثواني)
+    const float AdLength = 10f;
+
+    // الغرض: نافذة "تبين تتخطين؟" فوق الإعلان. ans: 1 = كملي المشاهدة، 2 = تخطي (بدون جائزة)
+    IEnumerator AskSkip(RectTransform root, Action<int> ans)
+    {
+        var shade = Box(root, new Color(0f, 0f, 0f, 0.55f));
+        shade.anchorMin = Vector2.zero; shade.anchorMax = Vector2.one; shade.sizeDelta = Vector2.zero;
+        var box = Box(shade, Cream);
+        box.name = "Modal";
+        box.sizeDelta = new Vector2(820, 400);
+        Label(box, "Skip the ad?", 56, Pink, new Vector2(0, 120), new Vector2(760, 80));
+        Label(box, "If you skip now you won't get the reward\n(+" + C.continueExtraSeconds + " seconds).", 32, Ink, new Vector2(0, 20), new Vector2(760, 110));
+        int a = 0;
+        var keep = Btn(box, "KEEP WATCHING", new Vector2(-185, -115), new Vector2(330, 92), Pink, () => a = 1);
+        Btn(box, "SKIP", new Vector2(185, -115), new Vector2(330, 92), new Color(0.45f, 0.42f, 0.5f), () => a = 2);
+        UIFonts.Apply(shade.gameObject);
+        UnityEngine.EventSystems.EventSystem.current?.SetSelectedGameObject(keep.gameObject);
+        yield return null;
+        while (a == 0)
+        {
+            if (Pad.Back) a = 1;
+            var k = UnityEngine.InputSystem.Keyboard.current;
+            if (k != null && k.escapeKey.wasPressedThisFrame) a = 1;
+            yield return null;
+        }
+        Destroy(shade.gameObject);
+        ans(a);
     }
 }

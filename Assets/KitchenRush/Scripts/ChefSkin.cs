@@ -110,7 +110,7 @@ public class ChefSkin : MonoBehaviour
     // الغرض: يُكتَب اسم الطبّاخة فوق رأسها.
     void OnGUI()
     {
-        if (KitchenHUD.BookOpen || KitchenHUD.CardOpen || KitchenHUD.Paused) return;
+        if (KitchenHUD.BookOpen || KitchenHUD.CardOpen || KitchenHUD.Paused || Ads.Busy) return;
         if (OrderManager.Instance != null && OrderManager.Instance.ended) return;
         var cam = Camera.main;
         if (showName && cam != null && !string.IsNullOrEmpty(chefName))

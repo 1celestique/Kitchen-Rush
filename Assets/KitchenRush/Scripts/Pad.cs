@@ -300,7 +300,7 @@ public class PadUI : MonoBehaviour
 
     static bool InModal(Transform t)
     {
-        for (; t != null; t = t.parent) if (t.name == "Modal" || t.name.StartsWith("Pause")) return true;
+        for (; t != null; t = t.parent) if (t.name == "Modal" || t.name.StartsWith("Pause") || t.name == "Ads UI") return true;
         return false;
     }
 
@@ -312,6 +312,7 @@ public class PadUI : MonoBehaviour
     {
         if (Time.unscaledTime > menuCheck) { menuCheck = Time.unscaledTime + 0.5f; inMenu = FindAnyObjectByType<MainMenu>() != null; }
         if (inMenu) return true;
+        if (Ads.Busy) return true;
         if (KitchenHUD.CardOpen) return false;
         if (KitchenHUD.Paused) return true;
         var om = OrderManager.Instance;

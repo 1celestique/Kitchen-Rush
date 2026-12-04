@@ -1,5 +1,5 @@
 #if UNITY_EDITOR
-// build v84
+// build v87
 using System.IO;
 using System.Linq;
 using UnityEditor;
@@ -91,6 +91,7 @@ static class NetTestBuild
             if (!File.Exists(AndroidFlag) || EditorApplication.isPlayingOrWillChangePlaymode) return;
             AssetDatabase.DeleteAsset(AndroidFlag);
             File.Delete(AndroidFlag);
+            EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android);
             var android = UnityEditor.Build.NamedBuildTarget.Android;
             PlayerSettings.productName = "Blue Orbit";
             PlayerSettings.companyName = "Nouf Alsharqi";
@@ -119,6 +120,8 @@ static class NetTestBuild
     // الغرض: تُبنى نسخة ويندوز وتنفتح.
     public static void Build()
     {
+        // لازم نحول المنصة لويندوز أول: لو بنينا وهي على أندرويد، إعدادات الرسم حق الكمبيوتر تنشال والشاشة تطلع سوداء
+        EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Standalone, BuildTarget.StandaloneWindows64);
         var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
         string exe = OutDir + "/BlueOrbit.exe";
         var report = BuildPipeline.BuildPlayer(scenes, exe, BuildTarget.StandaloneWindows64, BuildOptions.Development);
