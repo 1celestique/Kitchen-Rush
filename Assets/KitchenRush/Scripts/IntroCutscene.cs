@@ -228,8 +228,8 @@ public class IntroCutscene : MonoBehaviour
                     foreach (var tr in granny.GetComponentsInChildren<Transform>()) if (tr.name.EndsWith(":Head")) { gh = tr; break; }
                     if (gh == null) foreach (var tr in granny.GetComponentsInChildren<Transform>()) if (tr.name == "Head") { gh = tr; break; }
                     Vector3 hd = gh != null ? gh.position : granny.position + Vector3.up * 0.95f;
-                    look = hd + Vector3.down * 0.1f;
-                    pos = hd + granny.forward * 1.4f + Vector3.down * 0.32f + Vector3.Cross(Vector3.up, granny.forward) * 0.35f;
+                    look = hd + Vector3.down * 0.02f;
+                    pos = hd + granny.forward * 1.75f + Vector3.down * 0.22f + Vector3.Cross(Vector3.up, granny.forward) * 0.4f;
                 }
                 else { look = n; pos = n + new Vector3(0f, 1.5f, -3f); }
                 break;
