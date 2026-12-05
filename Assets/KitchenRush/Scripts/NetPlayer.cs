@@ -16,6 +16,10 @@ public class NetPlayer : NetworkBehaviour
     readonly NetworkVariable<bool> inKitchen = new NetworkVariable<bool>(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
     // الشخصية اللي اختارتها اللاعبة (0 = نينا، 1-4 = الطباخات الملونات)
     readonly NetworkVariable<byte> look = new NetworkVariable<byte>(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+    // وش ماسكة بيدها (عشان صاحباتها يشوفونه)
+    readonly NetworkVariable<FixedString128Bytes> heldCode = new NetworkVariable<FixedString128Bytes>(default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+    GameObject friendHeld;
+    string friendHeldCode = "";
 
     // الغرض: الشخصية اللي اخترتها بغرفة الانتظار (تنحفظ).
     static int myLook = -1;
@@ -287,6 +291,9 @@ public class NetPlayer : NetworkBehaviour
         byte s = (byte)((cv.magnitude > 0.3f ? 1 : 0) | (myChef.held != null ? 2 : 0) | (myChef.IsWorking ? 4 : 0));
         if (state.Value != s) state.Value = s;
         if (!inKitchen.Value) inKitchen.Value = true;
+        string hc = PassSync.Encode(myChef.held);
+        if (hc.Length > 120) hc = hc.Substring(0, 120);
+        if (heldCode.Value.ToString() != hc) heldCode.Value = new FixedString128Bytes(hc);
     }
 
     const int MaxSlots = 4;
@@ -302,6 +309,36 @@ public class NetPlayer : NetworkBehaviour
         friend.transform.rotation = Quaternion.Slerp(friend.transform.rotation, Quaternion.Euler(0f, yaw.Value, 0f), k);
         if (friend3D != null) friend3D.walking = (state.Value & 1) != 0;
         if (friendSkin != null) friendSkin.walking = (state.Value & 1) != 0;
+        ShowFriendHeld();
+    }
+
+    // الغرض: اللي ماسكته صاحبتي يطلع بيدها عندي (شكل بس، ما ينمسك).
+    void ShowFriendHeld()
+    {
+        string hc = heldCode.Value.ToString();
+        if (hc != friendHeldCode)
+        {
+            friendHeldCode = hc;
+            if (friendHeld != null) Destroy(friendHeld);
+            friendHeld = null;
+            if (!string.IsNullOrEmpty(hc))
+            {
+                var it = PassSync.Decode(hc);
+                if (it != null)
+                {
+                    friendHeld = it.gameObject;
+                    foreach (var c in friendHeld.GetComponentsInChildren<Collider>(true)) Destroy(c);
+                    foreach (var rb in friendHeld.GetComponentsInChildren<Rigidbody>(true)) Destroy(rb);
+                    foreach (var mb in friendHeld.GetComponentsInChildren<MonoBehaviour>(true)) mb.enabled = false;
+                    friendHeld.transform.SetParent(friend.transform, false);
+                    friendHeld.transform.localPosition = new Vector3(0f, Nina3D.LastHeight * 0.5f, 0.42f);
+                    friendHeld.transform.localRotation = Quaternion.identity;
+                }
+            }
+        }
+        // وهي تقطع أو تطبخ: نهزّ اللي بيدها شوي
+        if (friendHeld != null && (state.Value & 4) != 0)
+            friendHeld.transform.localPosition = new Vector3(0f, Nina3D.LastHeight * 0.5f + Mathf.Abs(Mathf.Sin(Time.time * 14f)) * 0.06f, 0.42f);
     }
 
     // الغرض: يُصنَع شكل صاحبتي: نفس موديل نينا الـ 3D (أو كبسولة ملونة لو مو موجود) مع اسم فوق راسها.

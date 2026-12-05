@@ -56,10 +56,48 @@ public class SkyKitchen : MonoBehaviour
         SpaceLook();
         Stars();
         Nebula();
-        Planets();
-        Asteroids(style == 3 ? 26 : 8);
-        if (style == 4) Satellites();
+        // الكواكب والصخور والأقمار كانت تدخل من زوايا الشاشة وتلخبط وقت اللعب: شلناها،
+        // ونخلي الجو للنجوم والسديم بس (والنيازك بمرحلة Meteor Shower بس)
         meteorAt = Time.time + Random.Range(3f, 6f);
+        FitCamera();
+    }
+
+    // الغرض: الكاميرا تبين المطبخ كامل (كل اللاعبات والمحطات) بدل ما تلحقني وتقص أطرافه.
+    // تتعدل على حسب شكل الشاشة (جوال عريض أو كمبيوتر).
+    int fitW, fitH;
+    void FitCamera()
+    {
+        var cam = Camera.main;
+        if (cam == null) return;
+        fitW = Screen.width; fitH = Screen.height;
+        var kc = cam.GetComponent<KitchenCamera>();
+        if (kc != null) kc.enabled = false;
+        // المطبخ + الأغراض فوق الطاولات + الممشى قدام عشان الزباين
+        Vector3 lo = area.min, hi = area.max;
+        lo.y = 0f; hi.y = 1.6f;
+        lo.z -= 1.3f;
+        var pts = new Vector3[8];
+        for (int i = 0; i < 8; i++) pts[i] = new Vector3((i & 1) == 0 ? lo.x : hi.x, (i & 2) == 0 ? lo.y : hi.y, (i & 4) == 0 ? lo.z : hi.z);
+        Vector3 center = new Vector3((lo.x + hi.x) * 0.5f, 0.4f, (lo.z + hi.z) * 0.5f);
+        var rot = Quaternion.Euler(56f, 0f, 0f);
+        cam.fieldOfView = 40f;
+        cam.transform.rotation = rot;
+        Vector3 back = rot * Vector3.back;
+        float near = 4f, far = 60f;
+        for (int it = 0; it < 30; it++)
+        {
+            float d = (near + far) * 0.5f;
+            cam.transform.position = center + back * d;
+            bool ok = true;
+            foreach (var p in pts)
+            {
+                var v = cam.WorldToViewportPoint(p);
+                // فوق مساحة للطلبات والنقاط، وتحت مساحة للأزرار
+                if (v.z <= 0f || v.x < 0.03f || v.x > 0.97f || v.y < 0.08f || v.y > 0.8f) { ok = false; break; }
+            }
+            if (ok) far = d; else near = d;
+        }
+        cam.transform.position = center + back * far;
     }
 
     // الغرض: مادة لامعة شوي.
@@ -319,6 +357,8 @@ public class SkyKitchen : MonoBehaviour
 
     void Update()
     {
+        // لو تغير حجم الشاشة (شاشة كاملة، تدوير الجوال) نعيد ضبط الكاميرا
+        if (fitW != 0 && (Screen.width != fitW || Screen.height != fitH)) FitCamera();
         float t = Time.time;
         for (int i = 0; i < drifts.Count; i++)
         {
@@ -334,7 +374,7 @@ public class SkyKitchen : MonoBehaviour
             if (twinkle[i] != null) twinkle[i].localScale = twinkleBase[i] * (0.6f + 0.4f * Mathf.Abs(Mathf.Sin(t * 2f + i)));
         foreach (var s in spinners) if (s != null) s.Rotate(0f, 4f * Time.deltaTime, 0f, Space.Self);
         // نيازك تمر (أكثر بمرحلة العاصفة)
-        if (t > meteorAt)
+        if (style == 5 && t > meteorAt)
         {
             StartCoroutine(Meteor());
             meteorAt = t + (style == 5 ? Random.Range(1.2f, 3f) : Random.Range(5f, 10f));

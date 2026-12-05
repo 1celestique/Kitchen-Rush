@@ -33,6 +33,8 @@ public class AdsConfig : ScriptableObject
     public int continueExtraSeconds = 30;
     [Tooltip("Ads in online mode (normally off so players are not interrupted together).")]
     public bool adsInOnlineMode = false;
+    [Tooltip("أونلاين: إعلان بملء الشاشة بعد كل كم مرحلة (لما تطلعين من شاشة النتيجة). 0 = بدون")]
+    public int onlineInterstitialEveryLevels = 1;
 
     static AdsConfig cached;
 

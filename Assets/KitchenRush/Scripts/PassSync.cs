@@ -2,7 +2,9 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-// الغرض من الملف: أونلاين: طاولات التمرير (بين المنصتين) مشتركة. اللي تحطه وحدة يطلع عند الثانية، ولما تاخذه يختفي عند الكل.
+// الغرض من الملف: أونلاين: كل الطاولات والمحطات مشتركة (طاولات التمرير، الطاولات العادية، التقطيع، الشواية...).
+// اللي تحطه وحدة يطلع عند الثانية، ولما تاخذه يختفي عند الكل. عشان تشوفين صاحبتك وش تسوي بمطبخها.
+// (اللي يرسل التغيير هي اللاعبة اللي واقفة جنب المحطة، عشان ما يتلخبط إذا الشواية طبخت عند الاثنين)
 
 // الغرض: يزامن الأغراض اللي على طاولات التمرير بين اللاعبات.
 public class PassSync : MonoBehaviour
@@ -31,7 +33,11 @@ public class PassSync : MonoBehaviour
     void Start()
     {
         foreach (var st in FindObjectsByType<Station>(FindObjectsInactive.Exclude))
-            if (st.name.StartsWith("Counter_Pass")) counters.Add(st);
+        {
+            // الصناديق والصحون والزبالة وشباك التسليم والوعاء لهم منطق خاص (نقاط، تكرار)، ما نزامنهم
+            if (st is Crate || st is PlateStack || st is Trash || st is ServeWindow || st is MixingBowl) continue;
+            counters.Add(st);
+        }
         // نفس الترتيب عند كل الأجهزة (حسب المكان)
         counters.Sort((a, b) =>
         {
@@ -59,8 +65,18 @@ public class PassSync : MonoBehaviour
             string s = Encode(st.item);
             if (s == last[i]) continue;
             last[i] = s;
-            NetPlayer.SendPass(i, s);
+            // نرسل بس لو أنا اللي جنبها (يعني أنا اللي غيرتها). طاولات التمرير دايم
+            if (st.name.StartsWith("Counter_Pass") || Near(st)) NetPlayer.SendPass(i, s);
         }
+    }
+
+    ChefController me;
+    bool Near(Station st)
+    {
+        if (me == null) me = FindAnyObjectByType<ChefController>();
+        if (me == null) return false;
+        var d = me.transform.position - st.transform.position; d.y = 0f;
+        return d.magnitude < 2.4f;
     }
 
     // الغرض: وصلنا تغيير من لاعبة ثانية على طاولة تمرير.
@@ -87,12 +103,12 @@ public class PassSync : MonoBehaviour
             if (it != null) st.Put(it);
         }
         last[i] = Encode(st.item);
-        KitchenAudio.Play("drop", 0.5f);
+        if (st.name.StartsWith("Counter_Pass")) KitchenAudio.Play("drop", 0.5f);
     }
 
     // ===== تحويل الغرض لنص قصير وبالعكس =====
 
-    static string Encode(KitchenItem it)
+    public static string Encode(KitchenItem it)
     {
         if (it == null) return "";
         var p = it as Plate;
@@ -116,7 +132,7 @@ public class PassSync : MonoBehaviour
         return (int)it.ingredient + "." + f;
     }
 
-    static KitchenItem Decode(string s)
+    public static KitchenItem Decode(string s)
     {
         if (s.StartsWith("i")) return Make(s.Substring(1));
         if (!s.StartsWith("p")) return null;

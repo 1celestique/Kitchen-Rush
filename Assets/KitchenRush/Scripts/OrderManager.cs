@@ -671,7 +671,7 @@ public class OrderManager : MonoBehaviour
     // الغرض: تُعاد المرحلة.
     public void Retry()
     {
-        if (LevelData.Online >= 0) { OnlineSession.BackToLobby(); return; }
+        if (LevelData.Online >= 0) { OnlineLeave(); return; }
         // إعلان بملء الشاشة لو جا دوره، وبعده نكمل
         if (!adDone && Ads.MaybeInterstitial(() => { adDone = true; Retry(); })) return;
         Time.timeScale = 1f;
@@ -681,7 +681,7 @@ public class OrderManager : MonoBehaviour
     // الغرض: يُنتقَل للمرحلة التالية.
     public void Next()
     {
-        if (LevelData.Online >= 0) { OnlineSession.BackToLobby(); return; }
+        if (LevelData.Online >= 0) { OnlineLeave(); return; }
         if (Stars == 0) { KitchenHUD.Flash("Get at least 1 star to unlock the next level", new Color(1f, 0.6f, 0.5f)); KitchenAudio.Play("wrong"); return; }
         if (!adDone && Ads.MaybeInterstitial(() => { adDone = true; Next(); })) return;
         Time.timeScale = 1f;
@@ -698,10 +698,17 @@ public class OrderManager : MonoBehaviour
         else GoToMenu();
     }
 
+    // الغرض: أونلاين: نرجع لغرفة الانتظار، وقبلها إعلان لو جا دوره (بس إذا المرحلة خلصت).
+    void OnlineLeave()
+    {
+        if (ended && !adDone && Ads.MaybeOnlineInterstitial(() => { adDone = true; OnlineSession.BackToLobby(); })) return;
+        OnlineSession.BackToLobby();
+    }
+
     // الغرض: يُرجَع للقائمة الرئيسية.
     public void GoToMenu()
     {
-        if (LevelData.Online >= 0) { OnlineSession.BackToLobby(); return; }
+        if (LevelData.Online >= 0) { OnlineLeave(); return; }
         if (ended && !adDone && Ads.MaybeInterstitial(() => { adDone = true; GoToMenu(); })) return;
         Time.timeScale = 1f;
         if (SceneManager.sceneCountInBuildSettings > 0 && SceneManager.GetActiveScene().buildIndex != 0) SceneManager.LoadScene(0);

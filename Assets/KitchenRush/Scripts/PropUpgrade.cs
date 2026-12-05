@@ -31,6 +31,7 @@ public class PropUpgrade : MonoBehaviour
                 case "BigPlant": BigPlant(t); break;
                 case "Plant": SmallPlant(t); break;
                 case "Truck_Keys": Keys(t); break;
+                case "CloudPedestal": SkyCounter(t); break;
             }
         }
     }
@@ -373,6 +374,74 @@ public class PropUpgrade : MonoBehaviour
             Piece(t, "Key_Tooth", RoundedBox(new Vector3(0.006f, 0.008f, 0.01f + i * 0.004f), 0.0015f, 0f, 3), gold, new Vector3(0f, -0.068f + i * 0.014f, 0.01f), Vector3.zero);
         // ميدالية قلب وردي
         Piece(t, "Key_Charm", RoundedBox(new Vector3(0.008f, 0.026f, 0.026f), 0.007f, 0.004f, 8), charm, new Vector3(0f, 0.085f, 0f), new Vector3(45f, 0f, 0f));
+    }
+
+    // ===== طاولات الأونلاين (الفضاء) =====
+    // كانت مكعبات داكنة سادة. الحين: كبت بزوايا مدورة بلون فاتح، باب قدام فيه شباك دائري
+    // (طابع سفينة فضاء) ومقبض، وخط نيون تحت السطح بلون المحطة.
+
+    static readonly Dictionary<string, Mesh> meshCache = new Dictionary<string, Mesh>();
+    static readonly Dictionary<string, Material> matCache = new Dictionary<string, Material>();
+
+    static Mesh RB(Vector3 size, float r, float puff = 0f)
+    {
+        string k = size.ToString("F3") + r + "_" + puff;
+        Mesh m;
+        if (!meshCache.TryGetValue(k, out m) || m == null) meshCache[k] = m = RoundedBox(size, r, puff, 6);
+        return m;
+    }
+
+    static Material Lit(Color c, float smooth, float glow = 0f)
+    {
+        string k = ColorUtility.ToHtmlStringRGB(c) + smooth + "_" + glow;
+        Material m;
+        if (matCache.TryGetValue(k, out m) && m != null) return m;
+        var sh = Shader.Find("Universal Render Pipeline/Lit");
+        m = new Material(sh != null ? sh : Shader.Find("Standard"));
+        m.color = c;
+        if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
+        if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", smooth);
+        if (glow > 0f && m.HasProperty("_EmissionColor"))
+        {
+            m.EnableKeyword("_EMISSION");
+            m.SetColor("_EmissionColor", c * glow);
+        }
+        matCache[k] = m;
+        return m;
+    }
+
+    static Mesh ringMesh;
+
+    static void SkyCounter(Transform t)
+    {
+        // الزبالة لها قاعدة مدورة صغيرة: نخليها
+        if (t.childCount <= 2) return;
+        float s;
+        var mats = Strip(t, out s);
+        var top = Pick(mats, "Space_Top_", new Color(0.95f, 0.96f, 1f));
+        var trimOld = Pick(mats, "Space_Trim_", new Color(0.6f, 0.8f, 1f));
+        Color tint = trimOld.HasProperty("_BaseColor") ? trimOld.GetColor("_BaseColor") : trimOld.color;
+        // الطاولة العادية لونها أبيض مزرق، المحطات لها لون واضح
+        bool station = Mathf.Abs(tint.r - 0.9f) + Mathf.Abs(tint.g - 0.93f) + Mathf.Abs(tint.b - 1f) > 0.08f;
+        const float H = 0.9f;
+        var body = Lit(new Color(0.7f, 0.72f, 0.95f), 0.45f);
+        var panel = Lit(station ? Color.Lerp(tint, Color.white, 0.45f) : new Color(0.84f, 0.86f, 1f), 0.5f);
+        var kick = Lit(new Color(0.24f, 0.25f, 0.44f), 0.4f);
+        var trim = Lit(tint, 0.6f, station ? 1.4f : 0.7f);
+        var gold = Lit(new Color(1f, 0.84f, 0.5f), 0.8f);
+        var silver = Lit(new Color(0.9f, 0.92f, 0.97f), 0.85f);
+        var glass = Lit(Color.Lerp(tint, new Color(0.55f, 0.8f, 1f), station ? 0.3f : 0.8f), 0.9f, 0.9f);
+        Piece(t, "Sky_Kick", RB(new Vector3(0.84f, 0.1f, 0.84f), 0.035f), kick, new Vector3(0f, 0.05f, 0f), Vector3.zero);
+        Piece(t, "Sky_BaseGlow", RB(new Vector3(0.88f, 0.018f, 0.88f), 0.008f), trim, new Vector3(0f, 0.11f, 0f), Vector3.zero);
+        Piece(t, "Sky_Body", RB(new Vector3(0.93f, 0.71f, 0.93f), 0.08f), body, new Vector3(0f, 0.475f, 0f), Vector3.zero);
+        Piece(t, "Sky_TopGlow", RB(new Vector3(0.95f, 0.025f, 0.95f), 0.012f), trim, new Vector3(0f, H - 0.075f, 0f), Vector3.zero);
+        Piece(t, "Sky_Top", RB(new Vector3(1f, 0.07f, 1f), 0.03f), top, new Vector3(0f, H - 0.035f, 0f), Vector3.zero);
+        // الباب القدام (اللي يطالع الكاميرا)
+        Piece(t, "Sky_Door", RB(new Vector3(0.74f, 0.54f, 0.04f), 0.06f, 0.008f), panel, new Vector3(0f, 0.47f, -0.462f), Vector3.zero);
+        if (ringMesh == null) ringMesh = Torus(0.085f, 0.016f, 24, 8);
+        Piece(t, "Sky_Porthole", ringMesh, silver, new Vector3(0f, 0.56f, -0.49f), Vector3.zero);
+        Piece(t, "Sky_Glass", RB(new Vector3(0.16f, 0.16f, 0.02f), 0.078f), glass, new Vector3(0f, 0.56f, -0.484f), Vector3.zero);
+        Piece(t, "Sky_Handle", RB(new Vector3(0.2f, 0.035f, 0.035f), 0.017f), gold, new Vector3(0f, 0.33f, -0.49f), Vector3.zero);
     }
 }
 

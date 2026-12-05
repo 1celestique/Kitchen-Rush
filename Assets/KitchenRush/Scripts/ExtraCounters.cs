@@ -20,6 +20,7 @@ public class ExtraCounters : MonoBehaviour
     static void OnLoaded(Scene s, LoadSceneMode m)
     {
         if (FindAnyObjectByType<ChefController>() == null) return;   // بس بالمطابخ
+        if (LevelData.Online >= 0) return;   // مطابخ الأونلاين مصممة جاهزة (ولازم تكون نفسها عند كل اللاعبات)
         new GameObject("ExtraCounters").AddComponent<ExtraCounters>();
     }
 

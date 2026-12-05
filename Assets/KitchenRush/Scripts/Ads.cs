@@ -69,7 +69,7 @@ public class Ads : MonoBehaviour
     // الغرض: تنحسب مرحلة خلصت (في القصة بس).
     public static void LevelDone()
     {
-        if (Online) return;
+        if (Online) { PlayerPrefs.SetInt("AdsOnlineDone", PlayerPrefs.GetInt("AdsOnlineDone", 0) + 1); return; }
         PlayerPrefs.SetInt("AdsLevelsDone", PlayerPrefs.GetInt("AdsLevelsDone", 0) + 1);
     }
 
@@ -85,6 +85,20 @@ public class Ads : MonoBehaviour
         if (PlayerPrefs.GetInt("AdsLevelsDone", 0) < c.interstitialEveryLevels) return false;
         if (!I.InterstitialReady()) return false;
         PlayerPrefs.SetInt("AdsLevelsDone", 0);
+        I.ShowInterstitial(then);
+        return true;
+    }
+
+    // الغرض: أونلاين: إعلان بملء الشاشة بعد ما تخلص المرحلة (كل لاعبة عندها لحالها لما تطلع من النتيجة).
+    // ما يوقف أحد لأن المرحلة خلصت. إعلان المكافأة ما يطلع بالأونلاين (يوقف اللعبة على الكل).
+    public static bool MaybeOnlineInterstitial(Action then)
+    {
+        Ensure();
+        var c = C;
+        if (I.mode == Mode.Off || I.showing || c.onlineInterstitialEveryLevels <= 0) return false;
+        if (PlayerPrefs.GetInt("AdsOnlineDone", 0) < c.onlineInterstitialEveryLevels) return false;
+        if (!I.InterstitialReady()) return false;
+        PlayerPrefs.SetInt("AdsOnlineDone", 0);
         I.ShowInterstitial(then);
         return true;
     }

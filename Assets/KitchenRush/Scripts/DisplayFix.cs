@@ -28,8 +28,11 @@ public class DisplayFix : MonoBehaviour
     void Fix(bool first)
     {
         was = Screen.fullScreen;
-        int sw = Display.main.systemWidth, sh = Display.main.systemHeight;
+        // دقة الشاشة اللي اللعبة عليها (لو فيه أكثر من شاشة)
+        int sw = Screen.currentResolution.width, sh = Screen.currentResolution.height;
+        if (sw <= 0 || sh <= 0) { sw = Display.main.systemWidth; sh = Display.main.systemHeight; }
         if (sw <= 0 || sh <= 0) return;
+        Debug.Log("Display: window " + Screen.width + "x" + Screen.height + " fullscreen=" + Screen.fullScreen + ", screen " + sw + "x" + sh + ", display " + Display.main.systemWidth + "x" + Display.main.systemHeight);
         if (Screen.fullScreen)
         {
             // شاشة كاملة بدقة الشاشة الحقيقية
