@@ -42,6 +42,11 @@ static class DeliveryPack
         string project = Path.GetDirectoryName(Application.dataPath).Replace('\\', '/');
         var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
         PlayerSettings.productName = "Blue Orbit";
+        // نسخة الكمبيوتر: تفتح شاشة كاملة، والنافذة تقدرين تكبرينها وتصغرينها
+        PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
+        PlayerSettings.resizableWindow = true;
+        PlayerSettings.defaultScreenWidth = 1280;
+        PlayerSettings.defaultScreenHeight = 720;
 
         // ===== نسخة الكمبيوتر =====
         EditorUtility.DisplayProgressBar("Delivery", "Windows build...", 0.05f);
